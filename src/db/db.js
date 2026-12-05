@@ -12,6 +12,14 @@ db.version(1).stores({
   meta         : 'key', // 마지막 백업 시각 등 앱 설정 (백업 대상 아님)
 });
 
+// v2: 매월 자동 거래(recurrings) 추가, 자동 거래로 만든 거래는 recurringId로 연결. 색이 비어 있는 카테고리에 색 지정
+db.version(2).stores({
+  transactions : '++id, transactionDate, type, assetId, toAssetId, categoryId, tagId, recurringId',
+  recurrings   : '++id, sortOrder',
+}).upgrade(async (tx) => {
+  await fillMissingCategoryColors(tx.table('categories'));
+});
+
 // 기본 카테고리 (백엔드 DefaultCategories.java와 동일)
 export const DEFAULT_CATEGORIES = [
   {name : '생활비', icon : '🏠', color : '#4A90D9'},
@@ -25,6 +33,37 @@ export const DEFAULT_CATEGORIES = [
 ];
 
 export const now = () => new Date().toISOString();
+
+// 이름으로 어울리는 색을 고르고, 없으면 아직 안 쓰인 색을 차례로 배정 (사용자 카테고리에 색을 비워 둔 경우)
+const NAME_COLORS = [
+  [/자동차|차량|주유|주차|통행|정비/, '#5C6BC0'],
+  [/교통|대중교통|택시/, '#26A69A'],
+  [/통신|휴대폰|인터넷/, '#00ACC1'],
+  [/보험/, '#8D6E63'],
+  [/교육|학원|도서/, '#7CB342'],
+  [/반려|애견|고양이/, '#FFA726'],
+  [/주거|월세|관리비|공과금/, '#78909C'],
+  [/육아|아이|자녀/, '#EC407A'],
+];
+const SPARE_COLORS = ['#5C6BC0', '#26A69A', '#8D6E63', '#00ACC1', '#7CB342', '#FFA726', '#78909C', '#EC407A', '#AB47BC', '#EF5350'];
+
+export const suggestCategoryColor = (name, usedColors = []) => {
+  const used = new Set(usedColors.filter(Boolean).map((c) => c.toUpperCase()));
+  const byName = NAME_COLORS.find(([pattern]) => pattern.test(name ?? ''))?.[1];
+  if (byName) return byName;
+  return SPARE_COLORS.find((c) => !used.has(c.toUpperCase())) ?? SPARE_COLORS[0];
+};
+
+export const fillMissingCategoryColors = async (table) => {
+  const all = await table.toArray();
+  const used = all.map((c) => c.color);
+  for (const c of all) {
+    if (c.color && String(c.color).trim()) continue;
+    const color = suggestCategoryColor(c.name, used);
+    used.push(color);
+    await table.update(c.id, {color});
+  }
+};
 
 export const defaultCategoryRows = () => DEFAULT_CATEGORIES.map((c, i) => ({
   ...c,

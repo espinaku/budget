@@ -13,6 +13,7 @@ const COUNT_LABELS = [
   ['assets', '자산'],
   ['categories', '카테고리'],
   ['tags', '태그'],
+  ['recurrings', '자동 거래'],
 ];
 
 // 데이터 백업·복원 화면.
@@ -54,7 +55,7 @@ function BackupPage() {
     try {
       const {backup, exportedAt, counts : c} = inspectBackup(await file.text());
       const ok = window.confirm(
-        `${formatDateTime(exportedAt)} 백업\n거래 ${c.transactions}건 · 자산 ${c.assets}개 · 카테고리 ${c.categories}개 · 태그 ${c.tags}개\n\n`
+        `${formatDateTime(exportedAt)} 백업\n거래 ${c.transactions}건 · 자산 ${c.assets}개 · 카테고리 ${c.categories}개 · 태그 ${c.tags}개 · 자동 거래 ${c.recurrings}개\n\n`
         + '현재 이 기기의 데이터는 모두 지워지고 백업 내용으로 바뀝니다. 계속할까요?'
       );
       if (!ok) return;

@@ -11,11 +11,15 @@ const PATHS = {
   grip : 'M5 8h14M5 12h14M5 16h14',
   home : 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6',
   list : 'M4 6h16M4 12h16M4 18h10',
+  repeat : 'M4 12a8 8 0 0 1 13.7-5.7L20 8.6M20 4v4.6h-4.6M20 12a8 8 0 0 1-13.7 5.7L4 15.4M4 20v-4.6h4.6',
+  chart : 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
   wallet : 'M3 7h18v12H3zM3 11h18M16 15h2',
   sliders : 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   folder : 'M3 6h6l2 3h10v10H3z',
   tag : 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   sparkle : 'M12 3l1.8 5.7L19.5 10.5l-5.7 1.8L12 18l-1.8-5.7L4.5 10.5l5.7-1.8zM19 16v4M17 18h4',
+  invest : 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  calendar : 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   save : 'M12 4v11M7 10l5 5 5-5M5 19h14',
 };
 

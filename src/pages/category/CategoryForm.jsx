@@ -7,7 +7,12 @@ const EMPTY = {name : '', icon : '', color : ''};
 
 const NAME_MAX_LENGTH = 30; // DB name 컬럼 varchar(30)
 const ICON_MAX_LENGTH = 30; // DB icon 컬럼 varchar(30)
-const COLOR_MAX_LENGTH = 20; // DB color 컬럼 varchar(20)
+// 기본 카테고리 색 + 자동 배정 색
+const COLOR_PRESETS = [
+  '#4A90D9', '#E67E22', '#9B59B6', '#1E8449', '#1ABC9C', '#E91E63', '#F1C40F', '#95A5A6',
+  '#5C6BC0', '#26A69A', '#8D6E63', '#00ACC1', '#7CB342', '#FFA726', '#78909C', '#EF5350',
+];
+const sameColor = (a, b) => (a ?? '').toUpperCase() === b.toUpperCase();
 
 // props
 //   initialValue        : 수정 시 기존 category 객체, 생성 시 undefined
@@ -53,7 +58,20 @@ function CategoryForm({initialValue, onSubmit, onCancel, onDelete, submitting}) 
           </FormField>
         </div>
         <FormField label="색상">
-          <Input name="color" value={form.color} onChange={handleChange} maxLength={COLOR_MAX_LENGTH}/>
+          <div className="color-picker">
+            {COLOR_PRESETS.map((color) => (
+              <button key={color} type="button" className={`color-swatch${sameColor(form.color, color) ? ' is-active' : ''}`}
+                      style={{background : color}} aria-label={`색상 ${color}`} aria-pressed={sameColor(form.color, color)}
+                      onClick={() => setForm((prev) => ({...prev, color}))}/>
+            ))}
+            <label className="color-swatch color-swatch--custom" title="직접 고르기"
+                   style={{background : form.color && !COLOR_PRESETS.some((c) => sameColor(form.color, c)) ? form.color : undefined}}>
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(form.color ?? '') ? form.color : '#888888'}
+                     onChange={(e) => setForm((prev) => ({...prev, color : e.target.value}))} aria-label="색상 직접 고르기"/>
+              +
+            </label>
+          </div>
+          {!initialValue && !form.color && <p className="form-hint">고르지 않으면 이름에 맞춰 자동으로 정해집니다.</p>}
         </FormField>
 
         <div className="form-actions">

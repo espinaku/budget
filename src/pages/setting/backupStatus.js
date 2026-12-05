@@ -1,6 +1,4 @@
-// 백업 경과일 계산·표시 (설정 화면, 대시보드 알림, 백업 화면 공용)
-
-export const BACKUP_WARN_DAYS = 7;
+// 백업 경과일 계산·표시 (설정 화면, 백업 화면 공용)
 
 // 마지막 백업 이후 지난 날짜 수 (달력 기준). 백업한 적 없으면 null
 export const daysSince = (iso) => {
@@ -24,6 +22,3 @@ export const backupInfo = (iso) => {
   return days === 0 ? '오늘 백업' : `${days}일 전`;
 };
 
-// 백업 알림이 필요한지 (거래가 하나라도 있고, 백업한 적 없거나 7일 이상 지남)
-export const needsBackup = (iso, transactionCount) =>
-  transactionCount > 0 && (iso == null || daysSince(iso) >= BACKUP_WARN_DAYS);

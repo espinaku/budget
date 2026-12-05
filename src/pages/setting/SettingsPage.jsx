@@ -4,6 +4,7 @@ import {getAssets} from "../../api/assetApi.js";
 import {getCategories} from "../../api/categoryApi.js";
 import {getTags} from "../../api/tagApi.js";
 import {getLastBackupAt} from "../../api/backupApi.js";
+import {getRecurrings} from "../../api/recurringApi.js";
 import Icon from "../../components/common/Icon.jsx";
 import {backupInfo} from "./backupStatus.js";
 
@@ -11,6 +12,7 @@ function SettingsPage() {
   const {data : assets} = useQuery({queryKey : ['assets'], queryFn : () => getAssets()});
   const {data : categories} = useQuery({queryKey : ['categories'], queryFn : getCategories});
   const {data : tags} = useQuery({queryKey : ['tags', 'ALL'], queryFn : () => getTags()});
+  const {data : recurrings} = useQuery({queryKey : ['recurrings'], queryFn : getRecurrings});
   const {data : lastBackupAt, isSuccess : backupLoaded} = useQuery({
     queryKey : ['backup', 'last'],
     queryFn : getLastBackupAt,
@@ -22,6 +24,7 @@ function SettingsPage() {
     {to : '/settings/assets', icon : 'wallet', label : '자산 관리', info : count(assets)},
     {to : '/settings/categories', icon : 'folder', label : '카테고리 관리', info : count(categories)},
     {to : '/settings/tags', icon : 'tag', label : '태그 관리', info : count(tags)},
+    {to : '/settings/recurring', icon : 'repeat', label : '매월 자동 거래', info : count(recurrings)},
     {to : '/settings/backup', icon : 'save', label : '백업 · 복원', info : backupLoaded ? backupInfo(lastBackupAt) : ''},
   ];
 

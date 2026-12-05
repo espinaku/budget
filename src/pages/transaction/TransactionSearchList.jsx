@@ -9,6 +9,8 @@ import LoadingSpinner from "../../components/common/LoadingSpinner";
 import ScrollLoader from "../../components/common/ScrollLoader.jsx";
 import {formatDayHeader, formatShortDay} from "../../utils/month.js";
 import {transferKind} from "../../utils/transfer.js";
+import Sheet from "../../components/common/Sheet.jsx";
+import {transferKindOf} from "../../db/transactionRules.js";
 import TransactionForm from "./TransactionForm.jsx";
 
 const PAGE_SIZE = 30;
@@ -26,27 +28,29 @@ const groupByDate = (items) => {
   return groups;
 };
 
-// 거래 검색 결과 목록 (무한 스크롤 + 인라인 수정). 거래 화면과 자산 상세가 공용으로 사용
+// 거래 검색 결과 목록 (무한 스크롤 + 시트로 추가·수정). 거래 화면과 자산 상세가 공용으로 사용
 // props
 //   filters            : 검색 파라미터 (빈 값은 넣지 않음)
 //   variant            : 'feed'(거래 화면, 날짜 제목 + 아이콘 행) | 'ledger'(자산 상세, 날짜 칸 + 거래 후 잔액)
 //   perspectiveAssetId : 이 자산 기준으로 이체 입금/출금을 구분 (없으면 이체는 방향 없이 표시)
+//   perspectiveAssetType : 자산을 고르지 않았을 때 이 종류 자산으로 들어오면 입금(+)으로 표시 (투자 탭: 저축 +, 해지 -)
 //   groupWithMonth     : feed 날짜 제목에 월 포함 여부 (전체 기간 조회일 때 true)
 //   showSummary        : 건수·합계 줄 표시 (feed 기본 true)
 //   emptyMessage
-//   showForm / onCloseForm / formInitial / formTitle : 추가 폼 (formInitial이 바뀌면 폼을 새로 시작)
+//   dailySums          : 같은 조건의 일별 합계 [{date, income, expense}] (있으면 날짜 제목 합계에 사용)
+//   showForm / onCloseForm / formInitial / formTitle : 추가 시트 (formInitial이 바뀌면 폼을 새로 시작)
+// 거래를 누르면 수정 시트가 아래에서 올라온다 (목록이 밀리지 않음)
 function TransactionSearchList({
-  filters, variant = 'feed', perspectiveAssetId, groupWithMonth = false,
+  filters, variant = 'feed', perspectiveAssetId, perspectiveAssetType, groupWithMonth = false, dailySums,
   showSummary = variant === 'feed', emptyMessage = '조건에 맞는 거래가 없습니다.',
   showForm, onCloseForm, formInitial, formTitle,
 }) {
   const queryClient = useQueryClient();
   const filtersKey = JSON.stringify(filters);
-  const [editing, setEditing] = useState(null); // 열린 행 {id, filtersKey}, null = 닫힘
+  const [editing, setEditing] = useState(null); // 수정 시트에 연 거래 {tx, filtersKey}, null = 닫힘
 
-  // 조회 조건이 바뀌거나 추가 폼이 열리면 닫음 (그냥 숨기기만 하면 돌아왔을 때 다시 열려 있게 됨)
+  // 조회 조건이 바뀌거나 추가 폼이 열리면 닫음
   if (editing && (showForm || editing.filtersKey !== filtersKey)) setEditing(null);
-  const editingId = editing?.id ?? null;
 
   const {data, isLoading, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage} = useInfiniteQuery({
     queryKey : ['transactions', 'search', filters],
@@ -88,7 +92,10 @@ function TransactionSearchList({
 
   const deleteMutation = useMutation({
     mutationFn : deleteTransaction,
-    onSuccess : invalidate,
+    onSuccess : () => {
+      invalidate();
+      setEditing(null);
+    },
     onError : handleError,
   });
 
@@ -101,62 +108,90 @@ function TransactionSearchList({
   const isInbound = (tx) => {
     if (tx.type === 'INCOME') return true;
     if (tx.type === 'EXPENSE') return false;
-    if (perspectiveAssetId == null) return null;
-    return tx.toAssetId === perspectiveAssetId;
+    if (perspectiveAssetId != null) return tx.toAssetId === perspectiveAssetId;
+    if (perspectiveAssetType) {
+      const toType = findAsset(tx.toAssetId)?.type;
+      const fromType = findAsset(tx.assetId)?.type;
+      if (toType === fromType) return null; // 같은 종류끼리 이동은 방향 없음
+      return toType === perspectiveAssetType;
+    }
+    return null;
   };
 
   const startEdit = (tx) => {
-    if (editingId === tx.id) return;
     onCloseForm?.();
-    setEditing({id : tx.id, filtersKey});
+    setEditing({tx, filtersKey});
+  };
+  const closeEdit = () => setEditing(null);
+
+  // ---- 피드 행: 아이콘 | 내용(굵게) + "카테고리 · 자산" | 금액(오른쪽) ----
+  // 금액 색: 지출 기본색, 수입 초록(+), 저축·투자 초록, 그 외 이체 회색. 자산 기준 보기면 들어온 돈 +, 나간 돈 -
+  const describeFeed = (tx) => {
+    const category = findCategory(tx.categoryId);
+    if (tx.type === 'TRANSFER') {
+      const kindCode = transferKindOf(findAsset(tx.assetId)?.type, findAsset(tx.toAssetId)?.type);
+      const kind = transferKind(findAsset(tx.assetId), findAsset(tx.toAssetId));
+      const route = `${assetName(tx.assetId)} → ${assetName(tx.toAssetId)}`;
+      return {
+        title : tx.memo || kind,
+        sub : tx.memo && tx.memo !== kind ? `${kind} · ${route}` : route,
+        kindCode,
+        icon : <Icon name={kindCode === 'SAVING' || kindCode === 'WITHDRAWAL' ? 'invest' : 'transfer'} size={18}/>,
+        iconStyle : kindCode === 'SAVING' || kindCode === 'WITHDRAWAL'
+          ? {background : 'color-mix(in srgb, var(--series-3) 16%, transparent)', color : 'var(--series-3)'}
+          : {background : 'var(--color-bg)', color : 'var(--color-text-muted)'},
+      };
+    }
+    const color = category?.color;
+    return {
+      title : tx.memo || category?.name || TYPE_LABEL[tx.type],
+      sub : [tx.memo ? category?.name : null, tx.tagName ? `#${tx.tagName}` : null, tx.assetId ? assetName(tx.assetId) : null]
+        .filter(Boolean).join(' · ') || TYPE_LABEL[tx.type],
+      icon : category?.icon || '📦',
+      iconStyle : {
+        background : color ? `color-mix(in srgb, ${color} 16%, transparent)` : 'var(--color-bg)',
+        color : color ?? 'var(--color-text-muted)',
+      },
+    };
   };
 
-  const renderEditForm = (tx) => (
-    <TransactionForm
-      initialValue={tx}
-      onSubmit={(payload) => updateMutation.mutate({id : tx.id, payload})}
-      onCancel={() => setEditing(null)}
-      onDelete={() => {
-        if (window.confirm('이 거래를 삭제할까요?')) deleteMutation.mutate(tx.id);
-      }}
-      submitting={updateMutation.isPending}
-    />
-  );
-
-  // ---- 피드 행 (토스형): 카테고리 아이콘 | 금액 + "내용 | 자산" ----
-  const renderFeedRow = (tx) => {
-    const isTransfer = tx.type === 'TRANSFER';
-    const category = findCategory(tx.categoryId);
+  const amountView = (tx, kindCode) => {
     const inbound = isInbound(tx);
-    const sign = inbound == null ? '' : (inbound ? '+' : '-');
-    const amountClass = inbound == null ? ' is-transfer' : (inbound ? ' is-in' : '');
-    const color = category?.color;
-    const iconStyle = {
-      background : color ? `color-mix(in srgb, ${color} 18%, transparent)` : 'var(--color-bg)',
-      color : color ?? 'var(--color-text-muted)',
-    };
+    if (tx.type === 'INCOME') return {text : `+${tx.amount.toLocaleString()}원`, cls : 'is-in'};
+    if (tx.type === 'EXPENSE') return {text : `-${tx.amount.toLocaleString()}원`, cls : ''};
+    if (inbound != null) return {text : `${inbound ? '+' : '-'}${tx.amount.toLocaleString()}원`, cls : inbound ? 'is-in' : ''};
+    return {text : won(tx.amount), cls : kindCode === 'SAVING' ? 'is-saving' : 'is-transfer'};
+  };
 
-    let sub;
-    if (isTransfer) {
-      const memo = tx.memo || transferKind(findAsset(tx.toAssetId));
-      sub = `${memo} | ${assetName(tx.assetId)} → ${assetName(tx.toAssetId)}`;
-    } else {
-      const title = tx.memo || category?.name || TYPE_LABEL[tx.type];
-      const tag = tx.tagName ? ` #${tx.tagName}` : '';
-      sub = `${title}${tag}${tx.assetId ? ` | ${assetName(tx.assetId)}` : ''}`;
-    }
-
+  const renderFeedRow = (tx) => {
+    const d = describeFeed(tx);
+    const amount = amountView(tx, d.kindCode);
     return (
-      <li key={tx.id} className="tx-row" onClick={() => startEdit(tx)}>
-        <span className="tx-icon" style={iconStyle}>
-          {isTransfer ? <Icon name="transfer" size={20}/> : (category?.icon || '📦')}
-        </span>
-        <div className="tx-main">
-          <span className={`tx-amount${amountClass}`}>{sign}{won(tx.amount)}</span>
-          <span className="tx-sub">{sub}</span>
-        </div>
+      <li key={tx.id}>
+        <button type="button" className="tx-row" onClick={() => startEdit(tx)}>
+          <span className="tx-icon" style={d.iconStyle}>{d.icon}</span>
+          <span className="tx-main">
+            <span className="tx-title">
+              {d.title}
+              {tx.recurringId != null && <span className="tx-auto">자동</span>}
+            </span>
+            <span className="tx-sub">{d.sub}</span>
+          </span>
+          <span className={`tx-amount ${amount.cls}`}>{amount.text}</span>
+        </button>
       </li>
     );
+  };
+
+  // 날짜 제목 오른쪽 합계: 달력용 일별 합계가 있으면 그 값(페이지 경계에서도 정확), 없으면 불러온 거래로 계산
+  const dayTotals = (group) => {
+    const fromProp = dailySums?.find((d) => d.date === group.date);
+    if (fromProp) return fromProp;
+    return group.items.reduce((sum, t) => {
+      if (t.type === 'INCOME') sum.income += t.amount;
+      else if (t.type === 'EXPENSE') sum.expense += t.amount;
+      return sum;
+    }, {income : 0, expense : 0});
   };
 
   // ---- 원장 행 (카카오뱅크형): 날짜 | 내용 | 금액 + 거래 후 잔액 ----
@@ -164,7 +199,7 @@ function TransactionSearchList({
     const isTransfer = tx.type === 'TRANSFER';
     const category = findCategory(tx.categoryId);
     const inbound = isInbound(tx) ?? false;
-    const title = tx.memo || (isTransfer ? transferKind(findAsset(tx.toAssetId)) : (category?.name ?? TYPE_LABEL[tx.type]));
+    const title = tx.memo || (isTransfer ? transferKind(findAsset(tx.assetId), findAsset(tx.toAssetId)) : (category?.name ?? TYPE_LABEL[tx.type]));
 
     let sub;
     if (isTransfer) {
@@ -181,7 +216,7 @@ function TransactionSearchList({
         <span className="ledger-date">{showDate ? formatShortDay(tx.transactionDate) : ''}</span>
         <div className="ledger-main">
           <span className="ledger-title">{title}</span>
-          <span className="ledger-sub">{sub}</span>
+          <span className="ledger-sub">{sub}{tx.recurringId != null && <span className="tx-auto">자동</span>}</span>
         </div>
         <div className="ledger-amounts">
           <span className={`ledger-amount${inbound ? ' is-in' : ''}`}>{inbound ? '' : '-'}{won(tx.amount)}</span>
@@ -191,22 +226,34 @@ function TransactionSearchList({
     );
   };
 
-  const renderEditingRow = (tx, className) => (
-    <li key={tx.id} className={`${className} is-editing`}>{renderEditForm(tx)}</li>
-  );
+  const editingTx = editing?.tx ?? null;
 
   return (
     <>
-      {showForm && (
+      <Sheet open={!!showForm} title={formTitle ?? '거래 추가'} onClose={() => onCloseForm?.()}>
         <TransactionForm
           key={JSON.stringify(formInitial ?? {})}
           initialValue={formInitial}
-          title={formTitle}
           onSubmit={(payload) => createMutation.mutate(payload)}
           onCancel={onCloseForm}
           submitting={createMutation.isPending}
         />
-      )}
+      </Sheet>
+
+      <Sheet open={!!editingTx} title="거래 수정" onClose={closeEdit}>
+        {editingTx && (
+          <TransactionForm
+            key={editingTx.id}
+            initialValue={editingTx}
+            onSubmit={(payload) => updateMutation.mutate({id : editingTx.id, payload})}
+            onCancel={closeEdit}
+            onDelete={() => {
+              if (window.confirm('이 거래를 삭제할까요?')) deleteMutation.mutate(editingTx.id);
+            }}
+            submitting={updateMutation.isPending}
+          />
+        )}
+      </Sheet>
 
       {isLoading && <LoadingSpinner/>}
       {error && <p className="state-message is-error">에러: {error.message}</p>}
@@ -214,10 +261,10 @@ function TransactionSearchList({
       {showSummary && first && first.totalCount > 0 && (
         <div className="tx-summary">
           <span>{first.totalCount.toLocaleString()}건</span>
-          {summary.income > 0 && <span className="is-in">수입 +{summary.income.toLocaleString()}</span>}
-          {summary.expense > 0 && <span>지출 -{summary.expense.toLocaleString()}</span>}
+          {summary.income > 0 && <span className="is-in">수입 +{summary.income.toLocaleString()}원</span>}
+          {summary.expense > 0 && <span>지출 -{summary.expense.toLocaleString()}원</span>}
           {perspectiveAssetId != null && (summary.transferIn > 0 || summary.transferOut > 0) && (
-            <span>이체 +{summary.transferIn.toLocaleString()} / -{summary.transferOut.toLocaleString()}</span>
+            <span>이체 +{summary.transferIn.toLocaleString()}원 / -{summary.transferOut.toLocaleString()}원</span>
           )}
         </div>
       )}
@@ -226,22 +273,27 @@ function TransactionSearchList({
 
       {items.length > 0 && variant === 'feed' && (
         <div className="tx-feed">
-          {groups.map((g) => (
-            <section key={g.date}>
-              <h2 className="tx-day-header">{formatDayHeader(g.date, groupWithMonth)}</h2>
-              <ul className="tx-day-list">
-                {g.items.map((tx) => (editingId === tx.id ? renderEditingRow(tx, 'tx-row') : renderFeedRow(tx)))}
-              </ul>
-            </section>
-          ))}
+          {groups.map((g) => {
+            const total = dayTotals(g);
+            return (
+              <section key={g.date} className="tx-day">
+                <h2 className="tx-day-header">
+                  <span>{formatDayHeader(g.date, groupWithMonth)}</span>
+                  <span className="tx-day-total">
+                    {total.income > 0 && <span className="is-in">+{total.income.toLocaleString()}원</span>}
+                    {total.expense > 0 && <span>-{total.expense.toLocaleString()}원</span>}
+                  </span>
+                </h2>
+                <ul className="tx-day-list">{g.items.map(renderFeedRow)}</ul>
+              </section>
+            );
+          })}
         </div>
       )}
 
       {items.length > 0 && variant === 'ledger' && (
         <ul className="ledger">
-          {groups.flatMap((g) => g.items.map((tx, i) => (
-            editingId === tx.id ? renderEditingRow(tx, 'ledger-row') : renderLedgerRow(tx, i === 0)
-          )))}
+          {groups.flatMap((g) => g.items.map((tx, i) => renderLedgerRow(tx, i === 0)))}
         </ul>
       )}
 

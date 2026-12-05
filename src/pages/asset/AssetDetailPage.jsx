@@ -4,8 +4,9 @@ import {useQuery} from "@tanstack/react-query";
 import {getAsset, getAssetUsage, getAssets} from "../../api/assetApi.js";
 import Icon from "../../components/common/Icon.jsx";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
+import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import TopBar from "../../components/common/TopBar.jsx";
-import {getCurrentMonth} from "../../utils/month.js";
+import {ALL_MONTHS, getCurrentMonth, monthRange} from "../../utils/month.js";
 import TransactionSearchList from "../transaction/TransactionSearchList.jsx";
 import {TYPE_LABEL, isCardType} from "./assetLabels.js";
 
@@ -17,7 +18,8 @@ const DIRECTION_OPTIONS = [
 
 const KEYWORD_DELAY_MS = 300;
 
-// 자산 상세 (카카오뱅크 통장형): 잔액 | 입금/출금 필터·검색 | 날짜별 원장(거래 후 잔액) | 하단 버튼
+// 자산 상세 (카카오뱅크 통장형): 잔액 | 월 이동·입금/출금 필터·검색 | 날짜별 원장(거래 후 잔액) | 하단 버튼
+// 원장은 기본으로 이번 달만 보여주고, 월 스위처의 "전체"로 전체 기간을 볼 수 있다 (?month=2026-11 | all)
 function AssetDetailPage() {
   const navigate = useNavigate();
   const {id} = useParams();
@@ -30,8 +32,11 @@ function AssetDetailPage() {
   const [keywordDraft, setKeywordDraft] = useState(keyword);
   const [formAction, setFormAction] = useState(null); // 누른 하단 버튼 {label, title, initial}, null = 추가 폼 닫힘
 
-  const currentMonth = getCurrentMonth();
-  const monthNumber = Number(currentMonth.slice(5));
+  const month = params.get('month') || getCurrentMonth();
+  const isAllPeriod = month === ALL_MONTHS;
+  // 카드 사용액은 고른 달 기준 (전체 기간이면 이번 달)
+  const usageMonth = isAllPeriod ? getCurrentMonth() : month;
+  const monthNumber = Number(usageMonth.slice(5));
 
   const updateParams = (changes) => {
     setParams((prev) => {
@@ -58,21 +63,21 @@ function AssetDetailPage() {
   });
 
   const {data : usageData} = useQuery({
-    queryKey : ['assets', 'usage', currentMonth],
-    queryFn : () => getAssetUsage(currentMonth),
+    queryKey : ['assets', 'usage', usageMonth],
+    queryFn : () => getAssetUsage(usageMonth),
   });
   const usage = (usageData ?? []).find((u) => u.assetId === assetId);
 
   // 체크카드의 출금 계좌 이름 표시용 (목록 화면과 같은 queryKey)
   const {data : allAssets} = useQuery({queryKey : ['assets', true], queryFn : () => getAssets(true)});
 
-  // 기간 제한 없이 이 자산의 전체 거래 (통장 내역처럼 계속 스크롤)
+  // 고른 달의 이 자산 거래 (전체 기간이면 기간 제한 없이 계속 스크롤). 거래 후 잔액은 기간과 무관하게 정확
   const filters = useMemo(() => {
-    const result = {assetId};
+    const result = isAllPeriod ? {assetId} : {assetId, ...monthRange(month)};
     if (direction) result.direction = direction;
     if (keyword) result.keyword = keyword;
     return result;
-  }, [assetId, direction, keyword]);
+  }, [assetId, direction, keyword, month, isAllPeriod]);
 
   const goBack = () => navigate('/assets');
 
@@ -148,6 +153,9 @@ function AssetDetailPage() {
       </section>
 
       <section className="ledger-card">
+        <div className="ledger-month">
+          <MonthSwitcher value={month} allowAll onChange={(value) => updateParams({month : value})}/>
+        </div>
         <div className="ledger-toolbar">
           <label className="dropdown-select">
             {directionLabel}
@@ -173,8 +181,9 @@ function AssetDetailPage() {
           filters={filters}
           variant="ledger"
           perspectiveAssetId={assetId}
-          showSummary={false}
-          emptyMessage={direction || keyword ? '조건에 맞는 거래가 없습니다.' : '아직 거래 내역이 없습니다.'}
+          showSummary={!isAllPeriod}
+          emptyMessage={direction || keyword ? '조건에 맞는 거래가 없습니다.'
+            : isAllPeriod ? '아직 거래 내역이 없습니다.' : '이 달의 거래 내역이 없습니다.'}
           showForm={!!formAction}
           onCloseForm={() => setFormAction(null)}
           formInitial={formAction?.initial}

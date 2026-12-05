@@ -1,14 +1,19 @@
 import 'fake-indexeddb/auto';
 import {beforeEach, describe, expect, it} from 'vitest';
+import Dexie from 'dexie';
 import {db} from './db.js';
 import {createAsset, getAsset, getAssetUsage, updateAsset} from '../api/assetApi.js';
 import {createCategory, deleteCategory, getCategories, reorderCategories} from '../api/categoryApi.js';
 import {createTag, deleteTag, getTagPage, getTags, updateTag} from '../api/tagApi.js';
 import {
-  createTransaction, deleteTransaction, getDailySums, getSuggestions, searchTransactions, updateTransaction,
+  createTransaction, deleteTransaction, getDailySums, getFrequentTransactions, getSuggestions, searchTransactions,
+  updateTransaction,
 } from '../api/transactionApi.js';
-import {getCategoryStats, getMonthlyStats, getTagStats} from '../api/statsApi.js';
+import {getCategoryStats, getMonthlyStats, getTagStats, getYearStats} from '../api/statsApi.js';
 import {buildBackup, inspectBackup, restoreBackup} from '../api/backupApi.js';
+import {
+  applyRecurrings, createRecurring, deleteRecurring, getRecurrings, toggleRecurring, updateRecurring,
+} from '../api/recurringApi.js';
 
 beforeEach(async () => {
   await db.delete();
@@ -219,6 +224,201 @@ describe('검색·통계', () => {
   });
 });
 
+describe('저축·투자 집계', () => {
+  it('투자 자산 입금은 저축, 출금은 해지·인출, 카드대금·자산 이동은 제외', async () => {
+    const bank = await createAsset({name : '국민', type : 'BANK', balance : 1000000});
+    const bank2 = await createAsset({name : '비상금', type : 'BANK', balance : 0});
+    const card = await createAsset({name : '삼성', type : 'CARD'});
+    const saving = await createAsset({name : '적금', type : 'INVESTMENT', balance : 0});
+    const pension = await createAsset({name : '연금', type : 'INVESTMENT', balance : 0});
+    const transfer = (from, to, amount) => tx({type : 'TRANSFER', amount, assetId : from.id, toAssetId : to.id});
+    await transfer(bank, saving, 300000);
+    await transfer(bank, pension, 200000);
+    await transfer(saving, bank, 50000);
+    await transfer(saving, pension, 10000); // 투자 → 투자는 자산 이동
+    await transfer(bank, card, 70000);
+    await transfer(bank, bank2, 40000);
+
+    const {items : [october]} = await getMonthlyStats('2026-10', '2026-10');
+    expect(october).toMatchObject({saving : 500000, withdrawal : 50000, netSaving : 450000, income : 0, expense : 0});
+  });
+
+  it('투자 탭: 투자 자산이 낀 이체만 포함, 카드대금·계좌 간 이동은 제외', async () => {
+    const [cat] = await getCategories();
+    const bank = await createAsset({name : '국민', type : 'BANK', balance : 1000000});
+    const bank2 = await createAsset({name : '비상금', type : 'BANK', balance : 0});
+    const card = await createAsset({name : '삼성', type : 'CARD'});
+    const saving = await createAsset({name : '적금', type : 'INVESTMENT', balance : 0});
+    await tx({type : 'TRANSFER', amount : 300000, assetId : bank.id, toAssetId : saving.id, memo : '적금'});
+    await tx({type : 'TRANSFER', amount : 50000, assetId : saving.id, toAssetId : bank.id, memo : '해지'});
+    await tx({type : 'TRANSFER', amount : 70000, assetId : bank.id, toAssetId : card.id});
+    await tx({type : 'TRANSFER', amount : 40000, assetId : bank.id, toAssetId : bank2.id});
+    await tx({type : 'INCOME', amount : 1200, assetId : saving.id, categoryId : cat.id, memo : '이자'});
+    await tx({type : 'EXPENSE', amount : 900, assetId : bank.id, categoryId : cat.id});
+
+    const res = await searchTransactions({assetType : 'INVESTMENT'});
+    expect(res.items.map((t) => t.memo).sort()).toEqual(['이자', '적금', '해지']);
+    expect((await searchTransactions({assetType : 'BANK', type : 'TRANSFER'})).totalCount).toBe(4);
+    expect((await searchTransactions({assetType : 'CARD'})).totalCount).toBe(0);
+  });
+});
+
+describe('연간 통계', () => {
+  it('월별 합계, 연 합계, 카테고리 × 월', async () => {
+    const [living, food] = await getCategories();
+    const bank = await createAsset({name : '국민', type : 'BANK', balance : 0});
+    const saving = await createAsset({name : '적금', type : 'INVESTMENT', balance : 0});
+    await tx({type : 'EXPENSE', amount : 1000, categoryId : living.id, transactionDate : '2026-01-05'});
+    await tx({type : 'EXPENSE', amount : 3000, categoryId : food.id, transactionDate : '2026-03-05'});
+    await tx({type : 'EXPENSE', amount : 500, categoryId : food.id, transactionDate : '2026-03-20'});
+    await tx({type : 'EXPENSE', amount : 9999, categoryId : food.id, transactionDate : '2025-12-31'}); // 다른 해
+    await tx({type : 'INCOME', amount : 10000, categoryId : living.id, transactionDate : '2026-03-01'});
+    await tx({type : 'TRANSFER', amount : 2000, assetId : bank.id, toAssetId : saving.id, transactionDate : '2026-03-02'});
+
+    const y = await getYearStats(2026);
+    expect(y.months).toHaveLength(12);
+    expect(y.months[2]).toMatchObject({month : '2026-03', income : 10000, expense : 3500, netSaving : 2000});
+    expect(y.totals).toMatchObject({income : 10000, expense : 4500, saving : 2000, netSaving : 2000});
+    expect(y.categories.map((c) => [c.categoryName, c.totalAmount])).toEqual([['식비', 3500], ['생활비', 1000]]);
+    expect(y.categories[0].months[2]).toBe(3500);
+
+    const income = await getYearStats('2026', 'INCOME');
+    expect(income.categories).toHaveLength(1);
+    await expect(getYearStats('26')).rejects.toThrow();
+  });
+});
+
+describe('DB v1 → v2 업그레이드', () => {
+  it('기존 데이터 유지, 색 없는 카테고리에 색, 자동 거래 표 추가', async () => {
+    db.close();
+    await Dexie.delete('budget');
+    const v1 = new Dexie('budget');
+    v1.version(1).stores({
+      categories : '++id, sortOrder', assets : '++id, sortOrder, type, linkedAssetId', tags : '++id, categoryId',
+      transactions : '++id, transactionDate, type, assetId, toAssetId, categoryId, tagId', meta : 'key',
+    });
+    await v1.open();
+    await v1.table('categories').bulkAdd([
+      {name : '생활비', color : '#4A90D9', sortOrder : 0},
+      {name : '자동차', icon : '🚗', color : '', sortOrder : 1},
+    ]);
+    await v1.table('transactions').add({type : 'EXPENSE', amount : 1, transactionDate : '2026-11-01', categoryId : 2});
+    v1.close();
+
+    await db.open();
+    const categories = await db.categories.toArray();
+    expect(categories.map((c) => c.color)).toEqual(['#4A90D9', '#5C6BC0']);
+    expect(await db.transactions.count()).toBe(1);
+    expect(await db.recurrings.count()).toBe(0);
+  });
+});
+
+describe('매월 자동 거래', () => {
+  const setup = async () => {
+    const [living] = await getCategories();
+    const bank = await createAsset({name : '국민', type : 'BANK', balance : 1000000});
+    const saving = await createAsset({name : '적금', type : 'INVESTMENT', balance : 0});
+    return {living, bank, saving};
+  };
+
+  it('밀린 달부터 이번 달까지 한 번에 만들고, 다시 실행해도 중복되지 않음', async () => {
+    const {living, bank} = await setup();
+    await createRecurring({name : '보험료', type : 'EXPENSE', amount : 50000, dayOfMonth : 31, startMonth : '2026-11',
+      categoryId : living.id, assetId : bank.id,
+      amountChanges : [{fromMonth : '2027-01', amount : 55000}]});
+
+    expect(await applyRecurrings('2027-02')).toBe(4);
+    expect(await applyRecurrings('2027-02')).toBe(0);
+    const list = (await searchTransactions({keyword : '보험료'})).items;
+    expect(list.map((t) => [t.transactionDate, t.amount])).toEqual([
+      ['2027-02-28', 55000], ['2027-01-31', 55000], ['2026-12-31', 50000], ['2026-11-30', 50000],
+    ]);
+    expect(list.every((t) => t.recurringId != null)).toBe(true);
+    expect((await getAsset(bank.id)).balance).toBe(1000000 - 210000);
+    expect((await getRecurrings())[0].lastAppliedMonth).toBe('2027-02');
+  });
+
+  it('동시에 불려도 한 번만 만듦', async () => {
+    const {living, bank} = await setup();
+    await createRecurring({name : '통신비', type : 'EXPENSE', amount : 30000, dayOfMonth : 10, startMonth : '2026-12',
+      categoryId : living.id, assetId : bank.id});
+    const [a, b] = await Promise.all([applyRecurrings('2026-12'), applyRecurrings('2026-12')]);
+    expect(a + b === 1 || a === b).toBe(true);
+    expect((await searchTransactions({keyword : '통신비'})).totalCount).toBe(1);
+  });
+
+  it('적금 자동이체(이체), 수정은 다음 달부터, 중지 후 재개는 중지 기간 건너뜀', async () => {
+    const {bank, saving} = await setup();
+    const r = await createRecurring({name : '적금', type : 'TRANSFER', amount : 100000, dayOfMonth : 1,
+      startMonth : '2026-12', assetId : bank.id, toAssetId : saving.id});
+    await applyRecurrings('2026-12');
+    expect((await getAsset(saving.id)).balance).toBe(100000);
+
+    await updateRecurring(r.id, {...r, amount : 200000});
+    await applyRecurrings('2027-01');
+    expect((await getAsset(saving.id)).balance).toBe(300000);
+
+    await toggleRecurring(r.id, '2027-01'); // 중지
+    expect(await applyRecurrings('2027-03')).toBe(0);
+    await toggleRecurring(r.id, '2027-04'); // 재개 → 4월부터
+    expect(await applyRecurrings('2027-04')).toBe(1);
+    const dates = (await searchTransactions({keyword : '적금'})).items.map((t) => t.transactionDate);
+    expect(dates).toEqual(['2027-04-01', '2027-01-01', '2026-12-01']);
+  });
+
+  it('잘못된 값 거부, 삭제해도 만든 거래는 남음', async () => {
+    const {living, bank} = await setup();
+    const ok = {name : '구독', type : 'EXPENSE', amount : 9900, dayOfMonth : 15, startMonth : '2026-12',
+      categoryId : living.id, assetId : bank.id};
+    await expect(createRecurring({...ok, dayOfMonth : 32})).rejects.toThrow();
+    await expect(createRecurring({...ok, endMonth : '2026-11'})).rejects.toThrow();
+    await expect(createRecurring({...ok, categoryId : ''})).rejects.toThrow('카테고리를 찾을 수 없습니다.');
+    await expect(createRecurring({...ok, type : 'TRANSFER', toAssetId : bank.id})).rejects.toThrow();
+    await expect(createRecurring({...ok, amountChanges : [{fromMonth : '2027-01', amount : 0}]})).rejects.toThrow();
+
+    const r = await createRecurring(ok);
+    await applyRecurrings('2026-12');
+    await deleteRecurring(r.id);
+    expect((await searchTransactions({keyword : '구독'})).totalCount).toBe(1);
+  });
+
+  it('자산이 지워져 만들 수 없으면 멈추고 사유 기록', async () => {
+    const {living, bank} = await setup();
+    await createRecurring({name : '관리비', type : 'EXPENSE', amount : 1000, dayOfMonth : 1, startMonth : '2026-12',
+      categoryId : living.id, assetId : bank.id});
+    await db.assets.delete(bank.id);
+    expect(await applyRecurrings('2026-12')).toBe(0);
+    const [r] = await getRecurrings();
+    expect(r.lastError).toBe('자산을 찾을 수 없습니다.');
+    expect(r.lastAppliedMonth).toBeNull();
+  });
+});
+
+describe('자주 쓰는 거래', () => {
+  it('같은 조합을 2번 이상, 최근 90일, 횟수 순, 금액은 가장 최근 값, 자동 거래 제외', async () => {
+    const [living, food] = await getCategories();
+    const card = await createAsset({name : '삼성', type : 'CARD'});
+    const today = new Date(2026, 11, 5);
+    const add = (memo, amount, date, extra = {}) =>
+      tx({type : 'EXPENSE', amount, memo, categoryId : food.id, assetId : card.id, transactionDate : date, ...extra});
+    await add('스타벅스', 4500, '2026-11-20');
+    await add('스타벅스', 4800, '2026-12-01');
+    await add('스타벅스', 5000, '2026-11-25');
+    await add('점심', 9000, '2026-12-02');
+    await add('점심', 9500, '2026-12-03');
+    await add('점심', 8000, '2026-12-03', {categoryId : living.id}); // 다른 조합
+    await add('편의점', 3000, '2026-12-04'); // 1번뿐
+    await add('주유', 50000, '2026-08-01'); // 90일 이전
+    await add('주유', 50000, '2026-08-15');
+    await add('보험', 50000, '2026-11-01', {recurringId : 1});
+    await add('보험', 50000, '2026-12-01', {recurringId : 1});
+
+    const list = await getFrequentTransactions(8, today);
+    expect(list.map((f) => [f.memo, f.count, f.amount])).toEqual([['스타벅스', 3, 4800], ['점심', 2, 9500]]);
+    expect(list[0]).toMatchObject({type : 'EXPENSE', categoryId : food.id, assetId : card.id, tagId : null});
+  });
+});
+
 describe('태그', () => {
   it('삭제 시 거래의 태그는 비워짐, 페이지 조회', async () => {
     const [cat] = await getCategories();
@@ -238,7 +438,7 @@ describe('백업', () => {
     await tx({type : 'EXPENSE', amount : 100, assetId : bank.id, categoryId : cat.id});
     const backup = JSON.parse(JSON.stringify(await buildBackup()));
 
-    expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 1, tags : 0, transactions : 1});
+    expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 1, tags : 0, transactions : 1, recurrings : 0});
     expect(() => inspectBackup('{"app":"x"}')).toThrow('백업 파일 형식');
 
     await db.delete();
@@ -246,6 +446,36 @@ describe('백업', () => {
     await restoreBackup(backup);
     expect((await getAsset(bank.id)).balance).toBe(900);
     expect((await searchTransactions({})).totalCount).toBe(1);
+  });
+
+  it('자동 거래 포함 복원, 자동 거래가 없는 예전 백업도 복원, 색 없는 카테고리는 색 채움', async () => {
+    const [cat] = await getCategories();
+    const bank = await createAsset({name : '국민', type : 'BANK', balance : 1000});
+    await createRecurring({name : '보험', type : 'EXPENSE', amount : 100, dayOfMonth : 1, startMonth : '2026-10',
+      categoryId : cat.id, assetId : bank.id});
+    await applyRecurrings('2026-10');
+    const backup = JSON.parse(JSON.stringify(await buildBackup()));
+    expect(inspectBackup(backup).counts.recurrings).toBe(1);
+
+    await db.delete();
+    await db.open();
+    await restoreBackup(backup);
+    expect((await getRecurrings())[0]).toMatchObject({name : '보험', lastAppliedMonth : '2026-10'});
+    expect(await applyRecurrings('2026-10')).toBe(0); // 복원한 기기에서 같은 달을 다시 만들지 않음
+
+    const old = JSON.parse(JSON.stringify(backup));
+    delete old.data.recurrings;
+    old.data.categories.push({...old.data.categories[0], id : 99, name : '자동차', color : '', isDefault : false});
+    await restoreBackup(old);
+    expect(await getRecurrings()).toEqual([]);
+    expect((await getCategories()).find((c) => c.name === '자동차').color).toBe('#5C6BC0');
+  });
+
+  it('새 카테고리는 색을 비워 두면 자동 지정', async () => {
+    const {createCategory : create} = await import('../api/categoryApi.js');
+    expect((await create({name : '자동차', icon : '🚗', color : ''})).color).toBe('#5C6BC0');
+    expect((await create({name : '반려동물'})).color).toBe('#FFA726');
+    expect((await create({name : '취미', color : '#123456'})).color).toBe('#123456');
   });
 
   describe('행 검증 회귀', () => {
@@ -262,7 +492,7 @@ describe('백업', () => {
 
     it('앱이 만든 백업은 모든 종류의 행이 통과한다', async () => {
       const backup = await validBackup();
-      expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 2, tags : 1, transactions : 3});
+      expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 2, tags : 1, transactions : 3, recurrings : 0});
     });
 
     it.each([

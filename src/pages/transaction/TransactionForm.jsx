@@ -3,7 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {getCategories} from "../../api/categoryApi.js";
 import {getAssets} from "../../api/assetApi.js";
 import {getTags} from "../../api/tagApi.js";
-import {getSuggestions} from "../../api/transactionApi.js";
+import {getFrequentTransactions, getSuggestions} from "../../api/transactionApi.js";
 import Button from "../../components/common/Button.jsx";
 import Select from "../../components/common/Select.jsx";
 import Input from "../../components/common/Input.jsx";
@@ -103,6 +103,32 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     queryFn : () => getTags(),
     enabled : quickMode
   });
+
+  // 자주 쓰는 거래 (최근 90일 반복 기록, 자동 거래 제외). 자산 상세처럼 미리 정한 값이 있으면 그 값과 맞는 것만
+  const {data : frequentAll} = useQuery({
+    queryKey : ['transactions', 'frequent'],
+    queryFn : () => getFrequentTransactions(12),
+    enabled : quickMode,
+  });
+  const frequent = (frequentAll ?? [])
+    .filter((f) => presetKeys.every((key) => key === 'transactionDate'
+      || String(f[key] ?? '') === String(initialValue[key] ?? '')))
+    .slice(0, 8);
+
+  // 칩을 누르면 그 거래 값으로 채우고(날짜는 오늘) 입력 줄 해석이 덮어쓰지 않게 고정. 금액만 고쳐 저장하면 됨
+  const applyFrequent = (f) => {
+    const values = {
+      type : f.type, amount : String(f.amount), memo : f.memo ?? '', transactionDate : todayLocal(),
+      categoryId : f.categoryId ?? '', tagId : f.tagId ?? '', assetId : f.assetId ?? '', toAssetId : f.toAssetId ?? '',
+    };
+    Object.keys(values).forEach((key) => manualRef.current.add(key));
+    setForm((prev) => ({...prev, ...values}));
+    setQuickText(f.memo || (categories ?? []).find((c) => c.id === f.categoryId)?.name || TYPE_LABEL[f.type]);
+    setAmountError('');
+    setCategoryError('');
+    setAssetError('');
+  };
+  const frequentLabel = (f) => f.memo || (categories ?? []).find((c) => c.id === f.categoryId)?.name || TYPE_LABEL[f.type];
 
   // ------ 한 줄 입력 해석 (생성 폼) ---------
   const parsed = useMemo(
@@ -376,6 +402,21 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
                       #{t.name} ({t.count})
                     </button>
                   ))}
+                </div>
+              )}
+
+              {!quickText.trim() && frequent.length > 0 && (
+                <div className="frequent">
+                  <span className="frequent-label">자주 쓰는 거래</span>
+                  <div className="frequent-chips">
+                    {frequent.map((f) => (
+                      <button key={`${f.type}|${f.memo}|${f.categoryId}|${f.tagId}|${f.assetId}|${f.toAssetId}`}
+                              type="button" className="frequent-chip" onClick={() => applyFrequent(f)}>
+                        <span className="frequent-chip-name">{frequentLabel(f)}</span>
+                        <span className="frequent-chip-amount">{f.amount.toLocaleString()}원</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

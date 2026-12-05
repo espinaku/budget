@@ -1,4 +1,4 @@
-import {db, now} from '../db/db.js';
+import {db, now, suggestCategoryColor} from '../db/db.js';
 import {fail, rearrange, requireText} from '../db/errors.js';
 
 // 백엔드 CategoryService 이식
@@ -19,10 +19,11 @@ export const createCategory = async (payload) =>
   db.transaction('rw', db.categories, async () => {
     requireText(payload.name, NAME_MAX_LENGTH);
     const last = await db.categories.orderBy('sortOrder').last();
+    const usedColors = (await db.categories.toArray()).map((c) => c.color);
     const category = {
       name : payload.name,
       icon : payload.icon ?? null,
-      color : payload.color ?? null,
+      color : payload.color?.trim() || suggestCategoryColor(payload.name, usedColors), // 비워 두면 자동 지정
       isDefault : false,
       isVisible : true,
       sortOrder : last ? last.sortOrder + 1 : 0,

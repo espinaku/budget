@@ -5,10 +5,14 @@ import {getAssets, getAssetUsage} from "../../api/assetApi.js";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {getCurrentMonth} from "../../utils/month.js";
+import {DonutChart} from "../stats/charts.jsx";
+import {compactWon} from "../stats/chartUtils.js";
 import AssetAmounts from "./AssetAmounts.jsx";
 import {TYPE_LABEL, isCardType} from "./assetLabels.js";
 
-// 조회 전용 목록. 등록·수정·비활성은 설정 > 자산 관리(/settings/assets)
+const GROUP_COLOR = {BANK : 'var(--series-1)', CASH : 'var(--series-4)', INVESTMENT : 'var(--series-3)'};
+
+// 조회 전용 목록. 위쪽은 종류별 잔액 구성(원형). 등록·수정·비활성은 설정 > 자산 관리(/settings/assets)
 function AssetListPage() {
   const navigate = useNavigate();
   const [month, setMonth] = useState(getCurrentMonth);
@@ -31,6 +35,13 @@ function AssetListPage() {
   const totalAssets = (data ?? [])
     .filter((a) => !isCardType(a.type) && a.balance != null)
     .reduce((sum, a) => sum + a.balance, 0);
+  // 자산 구성: 종류별 잔액 합 (카드 제외, 음수 잔액은 그리지 않음)
+  const groups = ['BANK', 'CASH', 'INVESTMENT'].map((assetType) => ({
+    key : null,
+    name : TYPE_LABEL[assetType],
+    color : GROUP_COLOR[assetType],
+    totalAmount : (data ?? []).filter((a) => a.type === assetType && a.balance > 0).reduce((sum, a) => sum + a.balance, 0),
+  }));
 
   return (
     <div className="page">
@@ -50,13 +61,19 @@ function AssetListPage() {
         </div>
       ) : (
         <>
-          <div className="asset-total">
-            <span className="kpi-label">총자산 (카드 제외)</span>
-            <span className="kpi-value">{totalAssets.toLocaleString()}원</span>
-          </div>
+          {groups.some((g) => g.totalAmount > 0) ? (
+            <section className="card chart-card asset-composition">
+              <DonutChart items={groups} center={{label : '총자산', value : `${compactWon(totalAssets)}원`}}/>
+            </section>
+          ) : (
+            <div className="asset-total">
+              <span className="kpi-label">총자산 (카드 제외)</span>
+              <span className="kpi-value">{totalAssets.toLocaleString()}원</span>
+            </div>
+          )}
           <ul className="list">
             {data.map((a) => (
-              <li key={a.id} className="list-item list-item--clickable" onClick={() => navigate(`/assets/${a.id}`)}>
+              <li key={a.id} className="list-item list-item--clickable" onClick={() => navigate(`/assets/${a.id}?month=${month}`)}>
                 <div className="list-item-main">
                   <span className="list-item-title">{a.name}</span>
                   <span className="badge">{TYPE_LABEL[a.type] ?? a.type}</span>

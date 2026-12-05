@@ -25,8 +25,14 @@ describe('자산 규칙', () => {
     expect(inAssetTab('CASH', '')).toBe(true);
   });
   it('이체 종류', () => {
-    expect(transferKind({type : 'CARD'})).toBe('카드대금');
-    expect(transferKind({type : 'BANK'})).toBe('자산 이동');
-    expect(transferKind(undefined)).toBe('이체');
+    expect(transferKind({type : 'BANK'}, {type : 'CARD'})).toBe('카드대금');
+    expect(transferKind({type : 'BANK'}, {type : 'BANK'})).toBe('자산 이동');
+    expect(transferKind({type : 'BANK'}, {type : 'INVESTMENT'})).toBe('저축·투자');
+    expect(transferKind({type : 'CASH'}, {type : 'INVESTMENT'})).toBe('저축·투자');
+    expect(transferKind({type : 'INVESTMENT'}, {type : 'BANK'})).toBe('해지·인출');
+    expect(transferKind({type : 'INVESTMENT'}, {type : 'INVESTMENT'})).toBe('자산 이동');
+    expect(transferKind({type : 'INVESTMENT'}, {type : 'CARD'})).toBe('카드대금');
+    expect(transferKind(undefined, {type : 'INVESTMENT'})).toBe('저축·투자');
+    expect(transferKind({type : 'BANK'}, undefined)).toBe('이체');
   });
 });

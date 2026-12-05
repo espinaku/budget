@@ -1,4 +1,4 @@
-import {db, getMeta, now, setMeta} from '../db/db.js';
+import {db, fillMissingCategoryColors, getMeta, now, setMeta} from '../db/db.js';
 import {fail} from '../db/errors.js';
 import {ASSET_TYPES, isValidAmount, TRANSACTION_TYPES} from '../db/transactionRules.js';
 import {isRealDate} from '../utils/month.js';
@@ -7,7 +7,10 @@ import {isRealDate} from '../utils/month.js';
 
 const APP_ID = 'budget-pwa';
 const FORMAT_VERSION = 1;
-const TABLES = ['categories', 'assets', 'tags', 'transactions'];
+const TABLES = ['categories', 'assets', 'tags', 'transactions', 'recurrings'];
+// 나중에 추가된 표: 이 표가 없는 예전 백업도 복원할 수 있다 (없으면 빈 목록으로 교체)
+const OPTIONAL_TABLES = ['recurrings'];
+const rowsOf = (backup, name) => backup.data[name] ?? (OPTIONAL_TABLES.includes(name) ? [] : undefined);
 const LAST_BACKUP_KEY = 'lastBackupAt';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -66,6 +69,8 @@ const ROW_CHECKS = {
     && (r.type === 'TRANSFER'
       ? isId(r.assetId) && isId(r.toAssetId)
       : isId(r.categoryId) && (r.assetId == null || isId(r.assetId))),
+  recurrings : (r) => isText(r.name) && TRANSACTION_TYPES.includes(r.type) && isValidAmount(r.amount)
+    && Number.isInteger(r.dayOfMonth) && isText(r.startMonth) && Array.isArray(r.amountChanges ?? []),
 };
 
 // 파일 내용 검사. 통과하면 테이블별 건수를 돌려준다 (복원 전 확인용)
@@ -78,13 +83,13 @@ export const inspectBackup = (json) => {
   }
   if (backup?.app !== APP_ID || backup.version !== FORMAT_VERSION || !backup.data) fail('BACKUP_INVALID');
   for (const name of TABLES) {
-    const rows = backup.data[name];
+    const rows = rowsOf(backup, name);
     if (!Array.isArray(rows) || !rows.every((row) => isRow(row) && ROW_CHECKS[name](row))) fail('BACKUP_INVALID');
   }
   return {
     backup,
     exportedAt : backup.exportedAt,
-    counts : Object.fromEntries(TABLES.map((name) => [name, backup.data[name].length])),
+    counts : Object.fromEntries(TABLES.map((name) => [name, rowsOf(backup, name).length])),
   };
 };
 
@@ -94,9 +99,10 @@ export const restoreBackup = async (backup) => {
   await db.transaction('rw', TABLES.map((name) => db.table(name)), async () => {
     for (const name of TABLES) {
       await db.table(name).clear();
-      await db.table(name).bulkAdd(backup.data[name]);
+      await db.table(name).bulkAdd(rowsOf(backup, name));
     }
   });
+  await fillMissingCategoryColors(db.categories);
 };
 
 export const getLastBackupAt = () => getMeta(LAST_BACKUP_KEY);

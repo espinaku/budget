@@ -17,6 +17,8 @@ export const ErrorCode = {
   ASSET_TYPE_LOCKED : '거래 내역이 있는 자산은 현금·입출금 계좌 사이에서만 종류를 바꿀 수 있습니다.',
   ASSET_HAS_LINKED_CARDS : '체크카드가 연결된 계좌는 종류를 바꿀 수 없습니다.',
   BACKUP_INVALID : '백업 파일 형식이 올바르지 않습니다.',
+  RECURRING_NOT_FOUND : '자동 거래를 찾을 수 없습니다.',
+  RECURRING_INVALID : '자동 거래 정보가 올바르지 않습니다. 이름·금액·날짜·기간을 확인해 주세요.',
 };
 
 // 백엔드 BusinessException 역할. 화면은 error.message를 그대로 보여준다 (errorMessage.js)

@@ -13,6 +13,18 @@ export const isValidAmount = (amount) => Number.isInteger(amount) && amount > 0 
 
 export const isCardType = (type) => type === 'CARD' || type === 'CHECK_CARD';
 
+// 이체 종류: 저장하지 않고 출금·입금 자산의 종류로 판정한다 (기존 데이터·백업 그대로 호환)
+//   CARD_PAYMENT 카드대금(→ 신용카드) / SAVING 저축·투자(투자 아닌 자산 → 투자)
+//   WITHDRAWAL 해지·인출(투자 → 투자 아닌 자산) / MOVE 그 외 자산 이동
+export const transferKindOf = (fromType, toType) => {
+  if (toType === 'CARD') return 'CARD_PAYMENT';
+  const fromInvestment = fromType === 'INVESTMENT';
+  const toInvestment = toType === 'INVESTMENT';
+  if (toInvestment && !fromInvestment) return 'SAVING';
+  if (fromInvestment && !toInvestment) return 'WITHDRAWAL';
+  return 'MOVE';
+};
+
 // 두 종류의 잔액 반영 규칙이 같은지. 다르면 기존 거래의 효과를 되돌릴 때 잔액이 어긋난다
 export const sameBalanceRule = (a, b) => a === b || (BALANCE_TRACKED.includes(a) && BALANCE_TRACKED.includes(b));
 
@@ -97,9 +109,14 @@ export const buildMatcher = (c, assets) => {
     }
 
     if (tabAssetIds) {
-      // 입출금 탭 = 계좌·체크카드 수입·지출 + 모든 이체 / 그 외 탭 = 그 종류 자산의 수입·지출만
+      // 입출금 탭 = 계좌·체크카드 수입·지출 + 모든 이체
+      // 투자 탭 = 투자 자산 수입·지출 + 투자 자산이 출금·입금 어느 쪽이든 낀 이체 (저축·투자, 해지·인출)
+      // 그 외 탭 = 그 종류 자산의 수입·지출만
       const incomeOrExpense = (t.type === 'INCOME' || t.type === 'EXPENSE') && tabAssetIds.has(t.assetId);
-      const ok = c.assetType === 'BANK' ? (incomeOrExpense || t.type === 'TRANSFER') : incomeOrExpense;
+      const isTransfer = t.type === 'TRANSFER';
+      let ok = incomeOrExpense;
+      if (c.assetType === 'BANK') ok ||= isTransfer;
+      if (c.assetType === 'INVESTMENT') ok ||= isTransfer && (tabAssetIds.has(t.assetId) || tabAssetIds.has(t.toAssetId));
       if (!ok) return false;
     }
 

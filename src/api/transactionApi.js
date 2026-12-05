@@ -132,10 +132,15 @@ const applyEffects = async (effectList, sign) => {
 
 const assetMap = async () => new Map((await db.assets.toArray()).map((a) => [a.id, a]));
 
+// 저장하지 않고 거래 요청이 유효한지만 확인 (자동 거래 등록 시 사용). 유효하지 않으면 BusinessError
+export const checkTransactionRequest = (request) => buildRow(request);
+
+// recurringId: 매월 자동 거래로 만든 거래면 그 id (수정해도 유지됨)
 export const createTransaction = async (payload) =>
   db.transaction('rw', db.transactions, db.assets, db.categories, db.tags, async () => {
     const row = await buildRow(payload);
     const saved = {...row, aiSource : 'MANUAL', createdAt : now(), updatedAt : now()};
+    if (payload.recurringId != null) saved.recurringId = Number(payload.recurringId);
     saved.id = await db.transactions.add(saved);
     await applyEffects(effectsOf(await assetMap(), saved), 1);
     return withTag(saved, await loadTagMap());
@@ -164,6 +169,46 @@ export const deleteTransaction = async (id) =>
     await db.transactions.delete(before.id);
     await applyEffects(effectsOf(await assetMap(), before), -1);
   });
+
+// ---------- 자주 쓰는 거래 (추가 화면의 빠른 입력 버튼) ----------
+
+const FREQUENT_DAYS = 90; // 최근 이 기간의 거래에서 찾음
+const FREQUENT_MIN_COUNT = 2; // 이 횟수 이상 같은 조합으로 기록한 것만
+
+// 같은 종류·메모·카테고리·태그·자산 조합을 여러 번 기록한 거래. 자동 거래로 만든 것은 제외.
+// 반환: [{type, memo, categoryId, tagId, assetId, toAssetId, amount(가장 최근 금액), count, lastDate}]
+export const getFrequentTransactions = async (limit = 8, today = new Date()) => {
+  const since = new Date(today.getFullYear(), today.getMonth(), today.getDate() - FREQUENT_DAYS);
+  const sinceStr = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+  const list = await db.transactions.where('transactionDate').aboveOrEqual(sinceStr).toArray();
+
+  const groups = new Map();
+  for (const t of list) {
+    const memo = (t.memo ?? '').trim();
+    if (!memo || t.recurringId != null) continue;
+    const key = [t.type, memo, t.categoryId, t.tagId, t.assetId, t.toAssetId].join('|');
+    const g = groups.get(key) ?? {
+      type : t.type, memo, categoryId : t.categoryId, tagId : t.tagId, assetId : t.assetId, toAssetId : t.toAssetId,
+      count : 0, lastDate : '', lastId : 0, amount : t.amount,
+    };
+    g.count += 1;
+    // 가장 최근 거래의 금액 (같은 날이면 나중에 입력한 것)
+    if (t.transactionDate > g.lastDate || (t.transactionDate === g.lastDate && t.id > g.lastId)) {
+      g.lastDate = t.transactionDate;
+      g.lastId = t.id;
+      g.amount = t.amount;
+    }
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .filter((g) => g.count >= FREQUENT_MIN_COUNT)
+    .sort((a, b) => b.count - a.count || (a.lastDate < b.lastDate ? 1 : -1))
+    .slice(0, limit)
+    .map((g) => {
+      delete g.lastId;
+      return g;
+    });
+};
 
 // ---------- 메모 기반 추천 (SuggestionService) ----------
 
