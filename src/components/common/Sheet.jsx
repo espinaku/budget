@@ -7,18 +7,21 @@ import Icon from "./Icon.jsx";
 function Sheet({open, title, onClose, children}) {
   const backdropRef = useRef(null);
 
-  // 폰 키패드: 화면(레이아웃)은 그대로인데 보이는 영역만 줄어 고정 시트가 키패드 뒤로 가거나 위로 튐.
-  // 보이는 영역(visualViewport)에 시트 영역을 맞추고, 입력칸이 가려지면 시트 안에서 스크롤
+  // 폰 키패드: 화면(레이아웃)은 그대로이고 보이는 영역만 줄어듦.
+  // 어두운 배경은 화면 전체를 덮은 채로 두고, 시트 아래쪽에 키패드 높이만큼 흰 여백을 둬서
+  // 시트가 키패드 바로 위까지 올라오고 반투명 키패드 뒤도 흰색으로 이어지게 함
   useEffect(() => {
     const vv = window.visualViewport;
     if (!open || !vv) return undefined;
     const sync = () => {
       const el = backdropRef.current;
       if (!el) return;
-      el.style.top = `${vv.offsetTop}px`;
-      el.style.height = `${vv.height}px`;
+      const keyboard = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      el.style.setProperty('--sheet-kb', `${keyboard}px`);
+      el.style.setProperty('--sheet-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      el.classList.toggle('has-keyboard', keyboard > 80);
       const active = document.activeElement;
-      if (active && el.contains(active) && active.matches('input, select, textarea')) {
+      if (keyboard > 80 && active && el.contains(active) && active.matches('input, select, textarea')) {
         active.scrollIntoView({block : 'nearest'});
       }
     };

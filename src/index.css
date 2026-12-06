@@ -2646,10 +2646,7 @@ body {
 /* ==================== 바텀 시트 (PC는 가운데 창) ==================== */
 .sheet-backdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 100%; /* 폰에서는 Sheet.jsx가 보이는 영역(키패드 제외) 높이로 덮어씀 */
+  inset: 0;
   z-index: 100;
   display: flex;
   align-items: flex-end;
@@ -2663,7 +2660,9 @@ body {
   flex-direction: column;
   width: 100%;
   max-width: 640px;
-  max-height: calc(100% - 16px);
+  /* 키패드가 열리면 Sheet.jsx가 --sheet-kb(키패드 높이), --sheet-top(보이는 영역 시작)을 넣음 */
+  max-height: calc(100% - var(--sheet-top, 0px) - 16px);
+  padding-bottom: var(--sheet-kb, 0px);
   background: var(--color-surface);
   border-radius: 20px 20px 0 0;
   box-shadow: 0 -8px 30px rgba(16, 24, 40, 0.18);
@@ -2698,7 +2697,32 @@ body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 16px calc(16px + env(safe-area-inset-bottom));
+  padding: 4px 16px calc(12px + env(safe-area-inset-bottom));
+}
+
+/* 저장·취소 버튼은 시트 아래에 붙여 둠 (키패드가 열려 내용이 가려져도 항상 보이게).
+   버튼 줄이 맨 아래 여백(홈 인디케이터)을 대신 가짐 */
+.sheet-body:has(.form-actions) {
+  padding-bottom: 0;
+}
+
+.sheet-body .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 8px -20px 0;
+  padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+}
+
+/* 키패드가 열려 있으면 홈 인디케이터 여백은 필요 없음 */
+.sheet-backdrop.has-keyboard .sheet-body .form-actions {
+  padding-bottom: 10px;
+}
+
+/* 포커스된 입력칸이 아래 버튼 줄에 가리지 않게 */
+.sheet-body :is(input, select, textarea) {
+  scroll-margin-bottom: 72px;
 }
 
 /* 시트 안 폼은 카드 테두리 없이 */
