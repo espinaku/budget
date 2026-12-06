@@ -6,7 +6,6 @@ import {getDailySums} from "../../api/transactionApi.js";
 import {getAssets, getAssetUsage} from "../../api/assetApi.js";
 import {formatMonthLabel, getCurrentMonth, monthRange, shiftMonth} from "../../utils/month.js";
 import {useMediaQuery} from "../../utils/useMediaQuery.js";
-import Button from "../../components/common/Button.jsx";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {ChartCard, ChartModeToggle, DonutChart, RankBarChart} from "./charts.jsx";
 import {
@@ -141,17 +140,9 @@ function MonthStatsPage() {
 
   return (
     <div className="page page--wide">
-      <div className="page-header">
-        <div className="page-header-title">
-          <h1>통계</h1>
-          <MonthSwitcher value={month} onChange={(value) => update({month : value})}/>
-        </div>
-        <div className="dashboard-toggle">
-          <Button size="sm" variant={type === 'EXPENSE' ? 'primary' : 'ghost'} onClick={() => update({type : 'EXPENSE'})}>지출</Button>
-          <Button size="sm" variant={type === 'INCOME' ? 'primary' : 'ghost'} onClick={() => update({type : 'INCOME'})}>수입</Button>
-        </div>
-      </div>
-      <StatsTabs/>
+      <StatsTabs type={type} onTypeChange={(value) => update({type : value})}>
+        <MonthSwitcher value={month} onChange={(value) => update({month : value})}/>
+      </StatsTabs>
 
       <div className="kpi-row kpi-row--4">
         <div className="card kpi">

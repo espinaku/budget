@@ -23,6 +23,8 @@ const MEMO_MAX_LENGTH = 100; // DB memo 컬럼 varchar(100)
 const QUICK_TEXT_MAX_LENGTH = 200; // 한 줄 입력 최대 길이
 const SUGGEST_MIN_LENGTH = 2; // 이 글자 수 미만의 메모는 추천하지 않음
 const SUGGEST_DELAY_MS = 350; // 입력이 멈춘 뒤 추천을 조회하기까지의 대기 시간
+// 폰에서는 시트가 열리자마자 키패드가 뜨면 시트 위치가 어긋나므로 자동 포커스 안 함 (수정 시트와 같은 동작)
+const TOUCH_DEVICE = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const TYPE_LABEL = {EXPENSE : '지출', INCOME : '수입', TRANSFER : '이체'};
 const TYPE_CYCLE = ['EXPENSE', 'INCOME', 'TRANSFER'];
 
@@ -339,7 +341,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
               placeholder="예: 어제 스벅 4500 삼성카드 #카페"
               maxLength={QUICK_TEXT_MAX_LENGTH}
               enterKeyHint="done"
-              autoFocus
+              autoFocus={!TOUCH_DEVICE}
             />
           </div>
 

@@ -4,7 +4,6 @@ import {Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxi
 import {getYearStats} from "../../api/statsApi.js";
 import {getCurrentMonth} from "../../utils/month.js";
 import {useMediaQuery} from "../../utils/useMediaQuery.js";
-import Button from "../../components/common/Button.jsx";
 import Icon from "../../components/common/Icon.jsx";
 import {ChartCard, ChartModeToggle, DonutChart, RankBarChart} from "./charts.jsx";
 import {
@@ -53,23 +52,15 @@ function YearStatsPage() {
 
   return (
     <div className="page page--wide">
-      <div className="page-header">
-        <div className="page-header-title">
-          <h1>통계</h1>
-          <div className="month-switcher">
-            <button type="button" className="month-switcher-arrow" aria-label="이전 해"
-                    onClick={() => update({year : year - 1})}><Icon name="back" size={16}/></button>
-            <span className="month-switcher-label">{year}년</span>
-            <button type="button" className="month-switcher-arrow" aria-label="다음 해"
-                    onClick={() => update({year : year + 1})}><Icon name="forward" size={16}/></button>
-          </div>
+      <StatsTabs type={type} onTypeChange={(value) => update({type : value})}>
+        <div className="month-switcher">
+          <button type="button" className="month-switcher-arrow" aria-label="이전 해"
+                  onClick={() => update({year : year - 1})}><Icon name="back" size={16}/></button>
+          <span className="month-switcher-label">{year}년</span>
+          <button type="button" className="month-switcher-arrow" aria-label="다음 해"
+                  onClick={() => update({year : year + 1})}><Icon name="forward" size={16}/></button>
         </div>
-        <div className="dashboard-toggle">
-          <Button size="sm" variant={type === 'EXPENSE' ? 'primary' : 'ghost'} onClick={() => update({type : 'EXPENSE'})}>지출</Button>
-          <Button size="sm" variant={type === 'INCOME' ? 'primary' : 'ghost'} onClick={() => update({type : 'INCOME'})}>수입</Button>
-        </div>
-      </div>
-      <StatsTabs/>
+      </StatsTabs>
 
       <div className="kpi-row kpi-row--4">
         <div className="card kpi">
