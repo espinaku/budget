@@ -113,7 +113,7 @@ export const isIncomeCategory = (category) => !!category?.name?.trim().endsWith(
 export const typeForCategory = ({type, isExplicitExpense}, category) => (
   type === 'EXPENSE' && !isExplicitExpense && isIncomeCategory(category) ? 'INCOME' : type);
 
-export function parseTransactionText(text, {assets = [], tags = [], categories = [], now = new Date()} = {}) {
+export function parseTransactionText(text, {assets = [], tags = [], categories = [], now = new Date(), skipAmount = false} = {}) {
   const tokens = String(text ?? '').split(/\s+/).filter(Boolean);
   const used = new Array(tokens.length).fill(false);
 
@@ -132,7 +132,8 @@ export function parseTransactionText(text, {assets = [], tags = [], categories =
   // 1) 금액: 단위/콤마/원/부호가 있는 토큰 우선(마지막 것), 없으면 마지막 맨숫자
   let amountIdx = -1;
   let amountInfo = null;
-  tokens.forEach((tok, i) => {
+  // skipAmount: 금액을 따로 입력받는 화면. 숫자도 내용으로 남김 ("토익 800")
+  if (!skipAmount) tokens.forEach((tok, i) => {
     const info = parseAmountToken(tok);
     if (!info) return;
     if (!amountInfo || info.explicit || !amountInfo.explicit) {

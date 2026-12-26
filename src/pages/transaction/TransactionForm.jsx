@@ -1,16 +1,20 @@
 import {useEffect, useMemo, useRef, useState} from "react";
+import {flushSync} from "react-dom";
 import {useQuery} from "@tanstack/react-query";
 import {getCategories} from "../../api/categoryApi.js";
 import {getAssets} from "../../api/assetApi.js";
 import {getTags} from "../../api/tagApi.js";
 import {getFrequentTransactions, getSuggestions} from "../../api/transactionApi.js";
+import AmountPad from "./AmountPad.jsx";
+import EntryDetail from "./EntryDetail.jsx";
+import FrequentChips from "./FrequentChips.jsx";
 import Button from "../../components/common/Button.jsx";
 import Select from "../../components/common/Select.jsx";
 import Input from "../../components/common/Input.jsx";
 import FormField from "../../components/common/FormField.jsx";
 import {digitLengthError} from "../../utils/validation.js";
 import {isCardType} from "../asset/assetLabels.js";
-import {parseTransactionText, todayLocal, toLocalDate, typeForCategory} from "../../utils/parseTransactionText.js";
+import {isIncomeCategory, parseTransactionText, todayLocal, toLocalDate, typeForCategory} from "../../utils/parseTransactionText.js";
 
 const TYPE_OPTIONS = [
   {value : 'EXPENSE', label : '지출'},
@@ -28,6 +32,8 @@ const TOUCH_DEVICE = typeof window !== 'undefined' && window.matchMedia('(hover:
 const TYPE_LABEL = {EXPENSE : '지출', INCOME : '수입', TRANSFER : '이체'};
 const TYPE_CYCLE = ['EXPENSE', 'INCOME', 'TRANSFER'];
 
+const ENTRY_MODE_KEY = 'txEntryMode'; // 마지막에 쓴 추가 방식: 'pad'(숫자판, 기본) | 'line'(한 줄 입력)
+
 const hintStyle = {fontSize:13, color:'var(--color-text-muted)', margin:'4px 0 0'};
 
 const EMPTY = {
@@ -39,6 +45,12 @@ const EMPTY = {
   memo : '',
   transactionDate : todayLocal(),
   toAssetId: '',
+};
+
+// 수입 카테고리가 하나뿐이면 그 id, 아니면 ''
+const soleIncomeCategoryId = (categories) => {
+  const list = (categories ?? []).filter(isIncomeCategory);
+  return list.length === 1 ? list[0].id : '';
 };
 
 // 오늘/어제는 글자로, 그 외는 M/D 로 표시
@@ -60,7 +72,8 @@ const formatShortDate = (dateStr) => {
 //   submitting   : boolean
 //   title        : 폼 맨 위 제목 (선택, 자산 상세 버튼에서 어떤 동작인지 표시)
 //
-// 생성 폼 : 한 줄 입력("어제 스벅 4500 삼성카드 #카페") → 규칙 파서 + 메모 기반 추천으로 항목 자동 세팅.
+// 생성 폼 : 기본은 숫자판(금액 → 나머지 2단계). "한 줄로 입력"을 누르면 아래 방식으로 바뀌고 마지막 방식을 기억함.
+//           한 줄 입력("어제 스벅 4500 삼성카드 #카페") → 규칙 파서 + 메모 기반 추천으로 항목 자동 세팅.
 //           틀리면 "상세 편집"으로 모든 항목을 직접 수정. 수정 폼은 항상 상세 항목 그대로 표시.
 function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting, title}) {
   const isEdit = !!initialValue?.id;
@@ -69,7 +82,11 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
   const [form, setForm] = useState({...EMPTY, ...initialValue});
   const [amountError, setAmountError] = useState('');
   const [categoryError, setCategoryError] = useState('');
-  const [quickText, setQuickText] = useState('');
+  const [quickText, setQuickText] = useState(''); // 한 줄 입력 문장 (숫자판 방식에서는 내용 입력칸)
+  const [entryMode, setEntryMode] = useState(() => (localStorage.getItem(ENTRY_MODE_KEY) === 'line' ? 'line' : 'pad'));
+  const [padStep, setPadStep] = useState('amount'); // 'amount' → 'detail'
+  const [focusMemo, setFocusMemo] = useState(!TOUCH_DEVICE); // 2단계에서 내용 칸에 바로 커서를 둘지
+  const padMode = quickMode && entryMode === 'pad';
   const [detailOpen, setDetailOpen] = useState(false);
   const [quickSuggestion, setQuickSuggestion] = useState(null); // {memo, data}
   const [assetError, setAssetError] = useState('');
@@ -121,6 +138,10 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
   const frequentLabel = (f) => (f.type === 'TRANSFER' && nameOf(assets, f.toAssetId)
     ? `${frequentName(f)} → ${nameOf(assets, f.toAssetId)}` : frequentName(f));
 
+  const frequentItems = frequent.map((f) => ({
+    key : `${f.type}|${f.memo}|${f.categoryId}|${f.tagId}|${f.toAssetId}`, name : frequentLabel(f), amount : f.amount, item : f,
+  }));
+
   // 칩을 누르면 그 거래 값으로 채우고(날짜는 오늘) 입력 줄 해석이 덮어쓰지 않게 고정. 금액만 고쳐 저장하면 됨
   const applyFrequent = (f) => {
     const values = {
@@ -129,7 +150,9 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     };
     Object.keys(values).forEach((key) => manualRef.current.add(key));
     setForm((prev) => ({...prev, ...values}));
-    setQuickText(frequentName(f));
+    setQuickText(padMode ? (f.memo ?? '') : frequentName(f));
+    setFocusMemo(!TOUCH_DEVICE); // 이미 다 채워졌으니 폰에서는 키패드를 띄우지 않고 바로 저장할 수 있게
+    setPadStep('detail');
     setAmountError('');
     setCategoryError('');
     setAssetError('');
@@ -137,8 +160,8 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
 
   // ------ 한 줄 입력 해석 (생성 폼) ---------
   const parsed = useMemo(
-    () => parseTransactionText(quickText, {assets : assets ?? [], tags : allTags ?? [], categories : categories ?? []}),
-    [quickText, assets, allTags, categories]
+    () => parseTransactionText(quickText, {assets : assets ?? [], tags : allTags ?? [], categories : categories ?? [], skipAmount : padMode}),
+    [quickText, assets, allTags, categories, padMode]
   );
 
   // 메모가 정해지면 과거 이력 기반 추천 조회 (입력이 멈춘 뒤)
@@ -196,7 +219,9 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     setForm((prev) => {
       const manual = manualRef.current;
       const pick = (name, value) => (manual.has(name) ? prev[name] : value);
-      const nextCategoryId = pick('categoryId', categoryId ?? '');
+      // 수입을 직접 골랐는데 카테고리를 모르면 수입 카테고리로 (하나뿐일 때)
+      const fallback = manual.has('type') && prev.type === 'INCOME' ? soleIncomeCategoryId(categories) : '';
+      const nextCategoryId = pick('categoryId', categoryId ?? fallback);
       const category = (categories ?? []).find((c) => String(c.id) === String(nextCategoryId));
       return {
         ...prev,
@@ -219,10 +244,52 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     setAmountError('');
     setCategoryError('');
     setAssetError('');
+    // 숫자판 방식: 이 칸은 내용만 정함. 비워도 이미 고른 금액·카테고리는 유지
+    if (padMode) {
+      manualRef.current.delete('memo');
+      return;
+    }
     if (!value.trim()) {
       manualRef.current.clear();
       presetKeys.forEach((key) => manualRef.current.add(key));
     }
+  };
+
+  // ---- 숫자판 방식 ----
+  const changePadAmount = (updater) => {
+    manualRef.current.add('amount');
+    setForm((prev) => ({...prev, amount : updater(String(prev.amount ?? ''))}));
+    setAmountError('');
+  };
+
+  // 금액 → 나머지: 내용 칸에 커서를 두고 키패드까지 띄움.
+  // iOS는 누른 순간(이벤트 처리 중)에 포커스해야 키패드가 떠서, 화면 전환을 바로 반영(flushSync)
+  const goDetail = () => flushSync(() => {
+    setFocusMemo(true);
+    setPadStep('detail');
+  });
+
+  // 종류에 맞지 않는 카테고리는 비우고, 수입이면 수입 카테고리를 미리 고름
+  const changePadType = (type) => {
+    const manual = manualRef.current;
+    manual.add('type');
+    setForm((prev) => {
+      const category = (categories ?? []).find((c) => String(c.id) === String(prev.categoryId));
+      if (type === 'TRANSFER' || (category && isIncomeCategory(category) === (type === 'INCOME'))) return {...prev, type};
+      return {...prev, type, categoryId : type === 'INCOME' ? soleIncomeCategoryId(categories) : '', tagId : ''};
+    });
+    if (type !== 'TRANSFER') ['categoryId', 'tagId'].forEach((key) => manual.delete(key));
+  };
+
+  // 숫자판 ↔ 한 줄 입력. 입력하던 값은 비우고 새로 시작
+  const changeEntryMode = (mode) => {
+    localStorage.setItem(ENTRY_MODE_KEY, mode);
+    manualRef.current = new Set(presetKeys);
+    setForm({...EMPTY, transactionDate : todayLocal(), ...initialValue});
+    setQuickText('');
+    setPadStep('amount');
+    setDetailOpen(false);
+    setEntryMode(mode);
   };
 
   // ---- 칩 / 빠른 선택 ----
@@ -340,10 +407,35 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     ? quickSuggestion.data.tags.filter((t) => String(t.id) !== String(form.tagId)).slice(0, 3)
     : [];
 
+  if (padMode && padStep === 'amount') {
+    return (
+      <div className="form-card">
+        <AmountPad
+          type={form.type} onTypeChange={changePadType} typeLocked={presetKeys.includes('type')}
+          amount={String(form.amount ?? '')} onAmountChange={changePadAmount}
+          frequent={frequentItems} onPickFrequent={applyFrequent}
+          onNext={goDetail} onLineMode={() => changeEntryMode('line')}
+        />
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="form-card">
       {title && <h3 className="form-title">{title}</h3>}
-      {quickMode && (
+      {padMode && (
+        <EntryDetail
+          form={form} memoText={quickText} onMemoChange={handleQuickChange} autoFocus={focusMemo}
+          categories={(categories ?? []).filter((c) => c.isVisible || String(c.id) === String(form.categoryId))}
+          tags={tags ?? []} onPickCategory={pickCategory}
+          onPickTag={(tag) => (tag ? pickTag(tag) : handleChange({target : {name : 'tagId', value : ''}}))}
+          onChange={handleChange}
+          assetOptions={isTransfer ? fromAssetOptions : assetOptions} toAssetOptions={toAssetOptions}
+          categoryError={categoryError} assetError={assetError} amountError={amountError}
+          onBack={() => setPadStep('amount')}
+        />
+      )}
+      {quickMode && !padMode && (
         <div className="quick-entry">
           <div className="quick-input-row">
             <Input
@@ -418,20 +510,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
                 </div>
               )}
 
-              {!quickText.trim() && frequent.length > 0 && (
-                <div className="frequent">
-                  <span className="frequent-label">자주 쓰는 거래</span>
-                  <div className="frequent-chips">
-                    {frequent.map((f) => (
-                      <button key={`${f.type}|${f.memo}|${f.categoryId}|${f.tagId}|${f.assetId}|${f.toAssetId}`}
-                              type="button" className="frequent-chip" onClick={() => applyFrequent(f)}>
-                        <span className="frequent-chip-name">{frequentLabel(f)}</span>
-                        <span className="frequent-chip-amount">{f.amount.toLocaleString()}원</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {!quickText.trim() && <FrequentChips items={frequentItems} onPick={applyFrequent}/>}
 
               {!quickText.trim() && (
                 <p style={hintStyle}>금액·날짜·자산·#태그를 한 줄에 적으면 자동으로 채워집니다.</p>
@@ -442,6 +521,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
           <button type="button" className="quick-toggle" onClick={() => setDetailOpen((v) => !v)}>
             {detailOpen ? '간단히 보기 ▴' : '상세 편집 ▾'}
           </button>
+          <button type="button" className="quick-toggle" onClick={() => changeEntryMode('pad')}>숫자판으로 입력</button>
         </div>
       )}
 

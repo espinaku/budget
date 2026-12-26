@@ -124,3 +124,8 @@ describe('수입 카테고리의 종류', () => {
     expect(run('이체 3만 #정산').type).toBe('TRANSFER');
   });
 });
+
+it('skipAmount면 숫자를 금액으로 읽지 않고 내용에 남긴다', () => {
+  expect(parseTransactionText('어제 토익 800', {skipAmount : true, now : new Date(2026, 11, 26)}))
+    .toMatchObject({amount : null, memo : '토익 800', date : '2026-12-25'});
+});
