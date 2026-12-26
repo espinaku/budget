@@ -395,7 +395,7 @@ describe('매월 자동 거래', () => {
 });
 
 describe('자주 쓰는 거래', () => {
-  it('같은 조합을 2번 이상, 최근 90일, 횟수 순, 금액은 가장 최근 값, 자동 거래 제외', async () => {
+  it('같은 조합을 2번 이상, 최근 90일, 횟수 순, 금액이 모두 다르면 최근 값, 자동 거래 제외', async () => {
     const [living, food] = await getCategories();
     const card = await createAsset({name : '삼성', type : 'CARD'});
     const today = new Date(2026, 11, 5);
@@ -416,6 +416,26 @@ describe('자주 쓰는 거래', () => {
     const list = await getFrequentTransactions(8, today);
     expect(list.map((f) => [f.memo, f.count, f.amount])).toEqual([['스타벅스', 3, 4800], ['점심', 2, 9500]]);
     expect(list[0]).toMatchObject({type : 'EXPENSE', categoryId : food.id, assetId : card.id, tagId : null});
+  });
+
+  it('내용 없이 태그만 적은 거래도 포함, 자산이 달라도 묶고 최근 자산·가장 잦은 금액 사용', async () => {
+    const [, food] = await getCategories();
+    const card = await createAsset({name : '삼성', type : 'CARD'});
+    const bank = await createAsset({name : '달달하나', type : 'BANK', balance : 100000});
+    const coffee = await createTag({categoryId : food.id, name : '커피'});
+    const today = new Date(2026, 11, 26);
+    const add = (amount, assetId, date) =>
+      tx({type : 'EXPENSE', amount, memo : '', categoryId : food.id, tagId : coffee.id, assetId, transactionDate : date});
+    await add(2000, card.id, '2026-11-20');
+    await add(5000, card.id, '2026-11-21');
+    await add(2000, bank.id, '2026-12-01');
+    await add(3000, bank.id, '2026-12-14');
+
+    const list = await getFrequentTransactions(8, today);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({memo : '', tagId : coffee.id, count : 4, amount : 2000, assetId : bank.id});
+    // 자산 상세: 그 자산으로 쓴 것만 셈
+    expect((await getFrequentTransactions(8, today, {assetId : card.id}))[0]).toMatchObject({count : 2, amount : 5000, assetId : card.id});
   });
 });
 

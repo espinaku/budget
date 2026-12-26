@@ -175,39 +175,45 @@ export const deleteTransaction = async (id) =>
 const FREQUENT_DAYS = 90; // 최근 이 기간의 거래에서 찾음
 const FREQUENT_MIN_COUNT = 2; // 이 횟수 이상 같은 조합으로 기록한 것만
 
-// 같은 종류·메모·카테고리·태그·자산 조합을 여러 번 기록한 거래. 자동 거래로 만든 것은 제외.
-// 반환: [{type, memo, categoryId, tagId, assetId, toAssetId, amount(가장 최근 금액), count, lastDate}]
-export const getFrequentTransactions = async (limit = 8, today = new Date()) => {
+// 같은 종류·내용·카테고리·태그(이체는 입금 자산까지)로 여러 번 기록한 거래, 횟수 많은 순. 자동 거래로 만든 것은 제외.
+// - 내용이 비어 있어도 태그나 카테고리가 있으면 포함 (#커피만 적은 거래)
+// - 결제(출금) 자산이 달라도 하나로 묶고, 가장 최근에 쓴 자산을 씀
+// - 금액은 가장 자주 쓴 금액, 횟수가 같으면 최근 금액
+// preset : 미리 정해진 값 {assetId, type, ...}. 이 값과 같은 거래만 셈 (자산 상세)
+// 반환: [{type, memo, categoryId, tagId, assetId, toAssetId, amount, count, lastDate}]
+export const getFrequentTransactions = async (limit = 8, today = new Date(), preset = {}) => {
   const since = new Date(today.getFullYear(), today.getMonth(), today.getDate() - FREQUENT_DAYS);
   const sinceStr = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
   const list = await db.transactions.where('transactionDate').aboveOrEqual(sinceStr).toArray();
+  const presets = Object.entries(preset);
 
   const groups = new Map();
   for (const t of list) {
     const memo = (t.memo ?? '').trim();
-    if (!memo || t.recurringId != null) continue;
-    const key = [t.type, memo, t.categoryId, t.tagId, t.assetId, t.toAssetId].join('|');
-    const g = groups.get(key) ?? {
-      type : t.type, memo, categoryId : t.categoryId, tagId : t.tagId, assetId : t.assetId, toAssetId : t.toAssetId,
-      count : 0, lastDate : '', lastId : 0, amount : t.amount,
-    };
-    g.count += 1;
-    // 가장 최근 거래의 금액 (같은 날이면 나중에 입력한 것)
-    if (t.transactionDate > g.lastDate || (t.transactionDate === g.lastDate && t.id > g.lastId)) {
-      g.lastDate = t.transactionDate;
-      g.lastId = t.id;
-      g.amount = t.amount;
-    }
-    groups.set(key, g);
+    if (t.recurringId != null || !(memo || t.tagId || t.categoryId)) continue;
+    if (!presets.every(([key, value]) => String(t[key] ?? '') === String(value ?? ''))) continue;
+    const key = [t.type, memo, t.categoryId, t.tagId, t.toAssetId].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
   }
+
   return [...groups.values()]
-    .filter((g) => g.count >= FREQUENT_MIN_COUNT)
-    .sort((a, b) => b.count - a.count || (a.lastDate < b.lastDate ? 1 : -1))
-    .slice(0, limit)
-    .map((g) => {
-      delete g.lastId;
-      return g;
-    });
+    .filter((items) => items.length >= FREQUENT_MIN_COUNT)
+    .map((items) => {
+      // 최근 순 (같은 날이면 나중에 입력한 것)
+      const recent = [...items].sort((a, b) => b.transactionDate.localeCompare(a.transactionDate) || b.id - a.id);
+      const amountCounts = new Map();
+      for (const t of recent) amountCounts.set(t.amount, (amountCounts.get(t.amount) ?? 0) + 1);
+      // 정렬이 순서를 유지하므로 횟수가 같으면 최근 금액이 앞
+      const [amount] = [...amountCounts].sort((a, b) => b[1] - a[1])[0];
+      const last = recent[0];
+      return {
+        type : last.type, memo : (last.memo ?? '').trim(), categoryId : last.categoryId, tagId : last.tagId,
+        assetId : last.assetId, toAssetId : last.toAssetId, amount, count : items.length, lastDate : last.transactionDate,
+      };
+    })
+    .sort((a, b) => b.count - a.count || b.lastDate.localeCompare(a.lastDate))
+    .slice(0, limit);
 };
 
 // ---------- 메모 기반 추천 (SuggestionService) ----------

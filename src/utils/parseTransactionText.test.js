@@ -107,3 +107,20 @@ describe('종류·자산·태그', () => {
   it('카드결제 단어만으로는 이체가 아니다', () => expect(parse('스벅 카드결제 4500').type).toBe('EXPENSE'));
   it('메모는 100자로 자른다', () => expect(parse('가'.repeat(150)).memo).toHaveLength(100));
 });
+
+describe('수입 카테고리의 종류', () => {
+  const options = {
+    categories : [{id : 7, name : '수입'}, {id : 2, name : '식비'}],
+    tags : [{id : 16, name : '정산', categoryId : 7}, {id : 2, name : '외식', categoryId : 2}],
+  };
+  const run = (text) => parseTransactionText(text, options);
+  it('수입 카테고리 태그면 수입', () => {
+    expect(run('엄마 코스트코 10만 #정산')).toMatchObject({type : 'INCOME', categoryId : 7, tagId : 16, amount : 100000});
+    expect(run('정산 3만').type).toBe('INCOME');
+  });
+  it('지출 카테고리 태그면 지출', () => expect(run('점심 1만 #외식').type).toBe('EXPENSE'));
+  it("'-' 부호와 이체는 그대로 둔다", () => {
+    expect(run('-5000 #정산').type).toBe('EXPENSE');
+    expect(run('이체 3만 #정산').type).toBe('TRANSFER');
+  });
+});

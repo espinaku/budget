@@ -10,7 +10,7 @@ import Input from "../../components/common/Input.jsx";
 import FormField from "../../components/common/FormField.jsx";
 import {digitLengthError} from "../../utils/validation.js";
 import {isCardType} from "../asset/assetLabels.js";
-import {parseTransactionText, todayLocal, toLocalDate} from "../../utils/parseTransactionText.js";
+import {parseTransactionText, todayLocal, toLocalDate, typeForCategory} from "../../utils/parseTransactionText.js";
 
 const TYPE_OPTIONS = [
   {value : 'EXPENSE', label : '지출'},
@@ -107,15 +107,19 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
   });
 
   // 자주 쓰는 거래 (최근 90일 반복 기록, 자동 거래 제외). 자산 상세처럼 미리 정한 값이 있으면 그 값과 맞는 것만
+  const preset = Object.fromEntries(presetKeys.filter((key) => key !== 'transactionDate').map((key) => [key, initialValue[key]]));
   const {data : frequentAll} = useQuery({
-    queryKey : ['transactions', 'frequent'],
-    queryFn : () => getFrequentTransactions(12),
+    queryKey : ['transactions', 'frequent', preset],
+    queryFn : () => getFrequentTransactions(8, new Date(), preset),
     enabled : quickMode,
   });
-  const frequent = (frequentAll ?? [])
-    .filter((f) => presetKeys.every((key) => key === 'transactionDate'
-      || String(f[key] ?? '') === String(initialValue[key] ?? '')))
-    .slice(0, 8);
+  const frequent = frequentAll ?? [];
+  const nameOf = (list, id) => (id == null ? undefined : (list ?? []).find((x) => x.id === id)?.name);
+  // 내용이 없으면 태그 → 카테고리 이름으로 부름
+  const frequentName = (f) => f.memo || nameOf(allTags, f.tagId) || nameOf(categories, f.categoryId) || TYPE_LABEL[f.type];
+  // 이체는 내용이 같은 것이 많아(대금결제) 입금 자산을 함께 표시
+  const frequentLabel = (f) => (f.type === 'TRANSFER' && nameOf(assets, f.toAssetId)
+    ? `${frequentName(f)} → ${nameOf(assets, f.toAssetId)}` : frequentName(f));
 
   // 칩을 누르면 그 거래 값으로 채우고(날짜는 오늘) 입력 줄 해석이 덮어쓰지 않게 고정. 금액만 고쳐 저장하면 됨
   const applyFrequent = (f) => {
@@ -125,12 +129,11 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     };
     Object.keys(values).forEach((key) => manualRef.current.add(key));
     setForm((prev) => ({...prev, ...values}));
-    setQuickText(f.memo || (categories ?? []).find((c) => c.id === f.categoryId)?.name || TYPE_LABEL[f.type]);
+    setQuickText(frequentName(f));
     setAmountError('');
     setCategoryError('');
     setAssetError('');
   };
-  const frequentLabel = (f) => f.memo || (categories ?? []).find((c) => c.id === f.categoryId)?.name || TYPE_LABEL[f.type];
 
   // ------ 한 줄 입력 해석 (생성 폼) ---------
   const parsed = useMemo(
@@ -160,6 +163,11 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     };
   }, [quickMode, parsed.memo]);
 
+  // 카테고리에 맞는 종류 (수입 카테고리면 수입). 추천이나 직접 고른 카테고리에도 적용
+  const typeOf = (categoryId) => typeForCategory(parsed, (categories ?? []).find((c) => String(c.id) === String(categoryId)));
+  // 카테고리를 직접 골랐을 때: 종류를 직접 정하지 않은 새 거래만 종류도 맞춤
+  const typeChange = (categoryId) => (quickMode && !manualRef.current.has('type') ? {type : typeOf(categoryId)} : {});
+
   // 해석 결과 + 추천을 폼 값에 반영 (직접 고른 필드는 유지)
   useEffect(() => {
     if (!quickMode) return;
@@ -188,20 +196,22 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     setForm((prev) => {
       const manual = manualRef.current;
       const pick = (name, value) => (manual.has(name) ? prev[name] : value);
+      const nextCategoryId = pick('categoryId', categoryId ?? '');
+      const category = (categories ?? []).find((c) => String(c.id) === String(nextCategoryId));
       return {
         ...prev,
-        type : pick('type', parsed.type),
+        type : pick('type', typeForCategory(parsed, category)),
         amount : pick('amount', parsed.amount ?? ''),
         transactionDate : pick('transactionDate', parsed.date ?? todayLocal()),
         memo : pick('memo', parsed.memo),
-        categoryId : pick('categoryId', categoryId ?? ''),
+        categoryId : nextCategoryId,
         // 카테고리만 직접 바꾼 경우 자동 태그는 그 카테고리와 맞지 않을 수 있어 비움
         tagId : pick('tagId', manual.has('categoryId') ? '' : (tagId ?? '')),
         assetId : pick('assetId', assetId ?? ''),
         toAssetId: pick('toAssetId', parsed.toAssetId ?? ''),
       };
     });
-  }, [quickMode, parsed, quickSuggestion, assets]);
+  }, [quickMode, parsed, quickSuggestion, assets, categories]);
 
   const handleQuickChange = (e) => {
     const value = e.target.value;
@@ -225,7 +235,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
 
   const pickCategory = (value) => {
     manualRef.current.add('categoryId');
-    setForm((prev) => ({...prev, categoryId : value, tagId : ''}));
+    setForm((prev) => ({...prev, ...typeChange(value), categoryId : value, tagId : ''}));
     setCategoryError('');
   };
 
@@ -233,7 +243,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     // 태그를 고르면 소속 카테고리도 함께 결정
     manualRef.current.add('tagId');
     manualRef.current.add('categoryId');
-    setForm((prev) => ({...prev, tagId : tag.id, categoryId : tag.categoryId}));
+    setForm((prev) => ({...prev, ...typeChange(tag.categoryId), tagId : tag.id, categoryId : tag.categoryId}));
     setCategoryError('');
   };
 
@@ -246,6 +256,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
       // 카테고리를 바꾸면 이전 카테고리의 태그 선택은 더 이상 유효하지 않으므로 초기화
       if (name === 'categoryId') {
         next.tagId = '';
+        Object.assign(next, typeChange(value));
       }
       return next;
     });

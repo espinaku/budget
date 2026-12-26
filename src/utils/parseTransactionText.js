@@ -6,6 +6,7 @@
 //            월/일은 180일 넘게 미래면 작년으로 해석, '20일'은 오늘 이전에서 가장 가까운 그 날
 //   종류   : 수입 키워드(월급, 용돈 등)로 끝나는 단어가 있으면 INCOME, 아니면 EXPENSE
 //            ('이자카야'처럼 키워드로 시작할 뿐인 단어는 제외. '월급날', '이자를' 같은 조사·접미사는 허용)
+//            수입 카테고리(이름이 '수입'으로 끝남)나 그 태그를 쓰면 INCOME ("#정산 3만"). '-' 부호가 있으면 지출 유지
 //            이체 키워드(이체, 카드값, 카드대금 등)가 있으면 TRANSFER.
 //            '카드결제'는 "스벅 카드결제 4500" 같은 지출과 구분하려고 카드 + 비카드 자산이 함께 있을 때만 TRANSFER
 //   태그   : #이름 (소속 카테고리도 함께 결정). '#' 없이 태그명과 같은 단어도 태그로 인식. 태그로 쓰인 단어는 내용에서 제거
@@ -105,6 +106,13 @@ const isIncomeToken = (tok) => INCOME_WORDS.some((word) => {
   return at >= 0 && INCOME_WORD_SUFFIX.test(tok.slice(at + word.length));
 });
 
+// 카테고리에는 수입/지출 구분 값이 없어 이름으로 판단 ('수입', '부수입')
+export const isIncomeCategory = (category) => !!category?.name?.trim().endsWith('수입');
+
+// 해석된 종류를 카테고리에 맞춤. 이체이거나 '-'로 지출을 명시했으면 그대로
+export const typeForCategory = ({type, isExplicitExpense}, category) => (
+  type === 'EXPENSE' && !isExplicitExpense && isIncomeCategory(category) ? 'INCOME' : type);
+
 export function parseTransactionText(text, {assets = [], tags = [], categories = [], now = new Date()} = {}) {
   const tokens = String(text ?? '').split(/\s+/).filter(Boolean);
   const used = new Array(tokens.length).fill(false);
@@ -118,6 +126,7 @@ export function parseTransactionText(text, {assets = [], tags = [], categories =
     categoryId: null,
     memo: '',
     toAssetId: null,
+    isExplicitExpense: false, // '-5000'처럼 부호로 지출을 명시
   };
 
   // 1) 금액: 단위/콤마/원/부호가 있는 토큰 우선(마지막 것), 없으면 마지막 맨숫자
@@ -135,7 +144,7 @@ export function parseTransactionText(text, {assets = [], tags = [], categories =
     result.amount = amountInfo.value;
     used[amountIdx] = true;
     if (amountInfo.sign === '+') result.type = 'INCOME';
-    if (amountInfo.sign === '-') result.type = 'EXPENSE';
+    if (amountInfo.sign === '-') result.isExplicitExpense = true;
   }
 
   // 2) 날짜
@@ -222,8 +231,9 @@ export function parseTransactionText(text, {assets = [], tags = [], categories =
   // 5) 종류: 이체 키워드가 최우선, 그다음 수입 키워드 (부호로 이미 정해졌으면 유지)
   if (isTransfer) {
     result.type = 'TRANSFER';
-  } else if (result.type !== 'INCOME' && !(amountInfo && amountInfo.sign === '-')) {
+  } else if (result.type !== 'INCOME' && !result.isExplicitExpense) {
     if (tokens.some((tok) => isIncomeToken(norm(tok)))) result.type = 'INCOME';
+    else result.type = typeForCategory(result, categories.find((c) => c.id === result.categoryId));
   }
 
   // 6) 내용: 쓰이지 않은 나머지 ('#'만 붙은 미등록 태그는 '#' 제거)
