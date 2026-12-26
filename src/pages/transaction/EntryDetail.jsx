@@ -6,6 +6,11 @@ import Select from "../../components/common/Select.jsx";
 
 const TYPE_LABEL = {EXPENSE : '지출', INCOME : '수입', TRANSFER : '이체'};
 
+// 카테고리·태그를 누르면 키패드를 내려 나머지 항목까지 보여 줌 (iOS는 버튼을 눌러도 키패드가 그대로임)
+const closeKeyboard = (e) => {
+  if (e.target.closest('button') && document.activeElement?.matches('input')) document.activeElement.blur();
+};
+
 // 고르는 버튼 묶음. 키패드가 떠 있으면 한 줄 가로 스크롤이 되므로(CSS) 고른 버튼이 보이게 밀어 줌
 function OptionRow({label, activeKey, children}) {
   const ref = useRef(null);
@@ -19,7 +24,7 @@ function OptionRow({label, activeKey, children}) {
   return (
     <div className="entry-group" role="group" aria-label={label}>
       <span className="entry-label">{label}</span>
-      <div className="entry-options" ref={ref}>{children}</div>
+      <div className="entry-options" ref={ref} onClick={closeKeyboard}>{children}</div>
     </div>
   );
 }
