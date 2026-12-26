@@ -11,6 +11,7 @@ import Icon from "../../components/common/Icon.jsx";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {ALL_MONTHS, formatDayHeader, getCurrentMonth, monthRange} from "../../utils/month.js";
 import DayCalendar from "./DayCalendar.jsx";
+import ScheduledSection from "./ScheduledSection.jsx";
 import TransactionSearchList from "./TransactionSearchList.jsx";
 
 const TYPE_OPTIONS = [
@@ -227,6 +228,8 @@ function TransactionListPage() {
           </span>
         </div>
       )}
+
+      {!isAllPeriod && !day && activeFilterCount === 0 && <ScheduledSection month={month}/>}
 
       <TransactionSearchList
         filters={listFilters}

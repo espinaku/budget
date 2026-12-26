@@ -23,6 +23,7 @@ const toForm = (r) => ({
   type : r?.type ?? 'EXPENSE',
   amount : r?.amount != null ? String(r.amount) : '',
   dayOfMonth : String(r?.dayOfMonth ?? 1),
+  shiftWeekend : r?.shiftWeekend !== false,
   startMonth : r?.startMonth ?? getCurrentMonth(),
   endMonth : r?.endMonth ?? '',
   categoryId : r?.categoryId != null ? String(r.categoryId) : '',
@@ -122,6 +123,11 @@ function RecurringForm({initialValue, onSubmit, onCancel, onDelete, submitting})
         </FormField>
       </div>
 
+      <label className="checkbox-field recurring-weekend">
+        <input type="checkbox" checked={form.shiftWeekend} onChange={(e) => set({shiftWeekend : e.target.checked})}/>
+        거래일이 주말이면 월요일로 미루기
+      </label>
+
       {isTransfer ? (
         <div className="form-row">
           <FormField label="출금 자산">
@@ -159,7 +165,7 @@ function RecurringForm({initialValue, onSubmit, onCancel, onDelete, submitting})
       </div>
       {!isEdit && (
         <p className="form-hint">
-          시작 달이 이번 달이면 저장하자마자 이번 달 거래가 만들어집니다. 이번 달 거래를 이미 직접 기록했다면 다음 달부터 시작하세요.
+          거래일 전까지는 예정으로만 보이고, 거래일이 되면 기록됩니다. 이번 달 거래일이 이미 지났으면 저장하자마자 기록되니, 직접 기록해 둔 거래라면 다음 달부터 시작하세요.
         </p>
       )}
 

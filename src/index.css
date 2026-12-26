@@ -2969,3 +2969,88 @@ body {
     flex-basis: 100%;
   }
 }
+
+/* ==================== 예정 (거래일 전 자동 거래) ==================== */
+.scheduled {
+  margin-bottom: 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.scheduled-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scheduled-title {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.scheduled-total {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-header .icon {
+  flex: 0 0 auto;
+  transition: transform 0.2s;
+}
+
+.scheduled-header .icon.is-open {
+  transform: rotate(180deg);
+}
+
+.scheduled-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.scheduled-row .tx-icon {
+  background: var(--color-bg);
+  opacity: 0.75;
+}
+
+.scheduled-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+.scheduled .scheduled-record {
+  min-height: 32px;
+  padding: 4px 0 4px 12px;
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+.scheduled-note {
+  margin: 0;
+  padding: 4px 16px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.recurring-weekend {
+  margin-bottom: 8px;
+}

@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {useNavigate, useParams, useSearchParams} from "react-router-dom";
 import {useQuery} from "@tanstack/react-query";
 import {getAsset, getAssetUsage, getAssets} from "../../api/assetApi.js";
+import {getScheduledBalanceChanges} from "../../api/recurringApi.js";
 import Icon from "../../components/common/Icon.jsx";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
@@ -67,6 +68,10 @@ function AssetDetailPage() {
     queryFn : () => getAssetUsage(usageMonth),
   });
   const usage = (usageData ?? []).find((u) => u.assetId === assetId);
+
+  // 이번 달 남은 예정 자동 거래가 이 자산 잔액에 줄 변화
+  const {data : scheduledChanges} = useQuery({queryKey : ['assets', 'scheduled'], queryFn : () => getScheduledBalanceChanges()});
+  const scheduledChange = scheduledChanges?.[assetId];
 
   // 체크카드의 출금 계좌 이름 표시용 (목록 화면과 같은 queryKey)
   const {data : allAssets} = useQuery({queryKey : ['assets', true], queryFn : () => getAssets(true)});
@@ -146,9 +151,17 @@ function AssetDetailPage() {
             </span>
           </>
         ) : (
-          <strong className="asset-hero-value">
-            {asset.balance != null ? `${Number(asset.balance).toLocaleString()}원` : '-'}
-          </strong>
+          <>
+            <strong className="asset-hero-value">
+              {asset.balance != null ? `${Number(asset.balance).toLocaleString()}원` : '-'}
+            </strong>
+            {asset.balance != null && !!scheduledChange && (
+              <span className="asset-hero-sub">
+                이번 달 예정 {scheduledChange > 0 ? '+' : '-'}{Math.abs(scheduledChange).toLocaleString()}원
+                {' '}→ 반영 후 {(asset.balance + scheduledChange).toLocaleString()}원
+              </span>
+            )}
+          </>
         )}
       </section>
 

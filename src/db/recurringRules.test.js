@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {amountForMonth, dateForMonth, monthsToApply, nextOccurrence} from './recurringRules.js';
+import {amountForMonth, dateForMonth, dueMonths, monthsToApply, nextOccurrence, occurrenceDate} from './recurringRules.js';
 
 const base = {isActive : true, amount : 50000, dayOfMonth : 25, startMonth : '2026-11', endMonth : null, lastAppliedMonth : null};
 
@@ -8,6 +8,18 @@ describe('자동 거래 규칙', () => {
     expect(dateForMonth(31, '2027-02')).toBe('2027-02-28');
     expect(dateForMonth(31, '2028-02')).toBe('2028-02-29');
     expect(dateForMonth(5, '2026-12')).toBe('2026-12-05');
+  });
+
+  it('주말이면 월요일로, 끄면 그대로', () => {
+    expect(occurrenceDate({...base, dayOfMonth : 5}, '2026-12')).toBe('2026-12-07'); // 토
+    expect(occurrenceDate({...base, dayOfMonth : 13}, '2026-12')).toBe('2026-12-14'); // 일
+    expect(occurrenceDate({...base, dayOfMonth : 31}, '2027-01')).toBe('2027-02-01'); // 일, 다음 달
+    expect(occurrenceDate({...base, dayOfMonth : 5, shiftWeekend : false}, '2026-12')).toBe('2026-12-05');
+  });
+
+  it('거래일이 된 달만', () => {
+    expect(dueMonths(base, '2026-12-24')).toEqual(['2026-11']);
+    expect(dueMonths(base, '2026-12-25')).toEqual(['2026-11', '2026-12']);
   });
 
   it('금액: 예약한 달부터 바뀐 금액', () => {

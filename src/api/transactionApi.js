@@ -135,12 +135,13 @@ const assetMap = async () => new Map((await db.assets.toArray()).map((a) => [a.i
 // 저장하지 않고 거래 요청이 유효한지만 확인 (자동 거래 등록 시 사용). 유효하지 않으면 BusinessError
 export const checkTransactionRequest = (request) => buildRow(request);
 
-// recurringId: 매월 자동 거래로 만든 거래면 그 id (수정해도 유지됨)
+// recurringId: 매월 자동 거래로 만든 거래면 그 id, recurringMonth: 몇 월분인지 (거래일이 다음 달로 밀릴 수 있음). 수정해도 유지됨
 export const createTransaction = async (payload) =>
   db.transaction('rw', db.transactions, db.assets, db.categories, db.tags, async () => {
     const row = await buildRow(payload);
     const saved = {...row, aiSource : 'MANUAL', createdAt : now(), updatedAt : now()};
     if (payload.recurringId != null) saved.recurringId = Number(payload.recurringId);
+    if (payload.recurringMonth != null) saved.recurringMonth = payload.recurringMonth;
     saved.id = await db.transactions.add(saved);
     await applyEffects(effectsOf(await assetMap(), saved), 1);
     return withTag(saved, await loadTagMap());

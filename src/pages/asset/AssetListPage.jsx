@@ -2,6 +2,7 @@ import {useMemo, useState} from "react";
 import {Link, useNavigate} from "react-router-dom";
 import {useQuery} from "@tanstack/react-query";
 import {getAssets, getAssetUsage} from "../../api/assetApi.js";
+import {getScheduledBalanceChanges} from "../../api/recurringApi.js";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {getCurrentMonth} from "../../utils/month.js";
@@ -25,6 +26,11 @@ function AssetListPage() {
   const {data: usageData} = useQuery({
     queryKey: ['assets', 'usage', month],
     queryFn: () => getAssetUsage(month),
+  });
+
+  const {data: scheduledChanges} = useQuery({
+    queryKey: ['assets', 'scheduled'],
+    queryFn: () => getScheduledBalanceChanges(),
   });
 
   const usageMap = useMemo(
@@ -83,7 +89,8 @@ function AssetListPage() {
                     </span>
                   )}
                 </div>
-                <AssetAmounts asset={a} usage={usageMap.get(a.id)} monthNumber={monthNumber}/>
+                <AssetAmounts asset={a} usage={usageMap.get(a.id)} monthNumber={monthNumber}
+                              scheduledChange={month === getCurrentMonth() ? scheduledChanges?.[a.id] : undefined}/>
               </li>
             ))}
           </ul>

@@ -3,6 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {getCategoryStats, getMonthlyStats, getTagStats} from "../../api/statsApi.js";
 import {getDailySums} from "../../api/transactionApi.js";
+import {getScheduled} from "../../api/recurringApi.js";
 import {getAssets, getAssetUsage} from "../../api/assetApi.js";
 import {formatMonthLabel, getCurrentMonth, monthRange, shiftMonth} from "../../utils/month.js";
 import {useMediaQuery} from "../../utils/useMediaQuery.js";
@@ -70,6 +71,10 @@ function MonthStatsPage() {
   });
   const assets = useQuery({queryKey : ['assets', true], queryFn : () => getAssets(true)});
   const usage = useQuery({queryKey : ['assets', 'usage', month], queryFn : () => getAssetUsage(month)});
+
+  // 아직 거래일이 안 된 자동 거래의 지출 (통계 합계에는 들어가지 않음)
+  const scheduled = useQuery({queryKey : ['transactions', 'scheduled', month], queryFn : () => getScheduled(month)});
+  const scheduledExpense = (scheduled.data ?? []).filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0);
 
   const monthlyItems = monthly.data?.items ?? [];
   const cur = monthlyItems.at(-1) ?? {income : 0, expense : 0, netSaving : 0};
@@ -154,6 +159,7 @@ function MonthStatsPage() {
           <span className="kpi-label">지출</span>
           <span className="kpi-value">{won(cur.expense)}</span>
           <Delta value={cur.expense - before.expense} goodWhenUp={false}/>
+          {scheduledExpense > 0 && <span className="kpi-sub">예정 {won(scheduledExpense)} 별도</span>}
         </div>
         <div className="card kpi">
           <span className="kpi-label">저축·투자</span>

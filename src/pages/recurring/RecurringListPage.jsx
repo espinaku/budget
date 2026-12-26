@@ -18,7 +18,7 @@ const won = (v) => `${Number(v).toLocaleString()}원`;
 const monthLabel = (month) => `${month.slice(2, 4)}.${month.slice(5)}`;
 
 // 설정 > 매월 자동 거래: 보험료·통신비·적금 자동이체처럼 매달 같은 거래를 등록.
-// 달이 바뀌면 앱을 열 때 그 달 거래가 거래일과 상관없이 한 번에 만들어진다.
+// 거래일 전에는 예정으로만 보이고, 거래일이 되면(지난 뒤 앱을 열면) 그 날짜로 기록된다.
 function RecurringListPage() {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
@@ -31,7 +31,7 @@ function RecurringListPage() {
   const categoryMap = new Map((categories ?? []).map((c) => [c.id, c]));
   const assetName = (id) => (assets ?? []).find((a) => a.id === id)?.name ?? '-';
 
-  // 저장 후 바로 적용: 시작 달이 이번 달 이전이면 그 달 거래가 즉시 만들어짐. 거래·잔액·통계 화면 갱신
+  // 저장 후 바로 적용: 거래일이 이미 지난 달이 있으면 그 거래가 즉시 만들어짐. 거래·잔액·통계 화면 갱신
   const afterChange = async () => {
     const created = await applyRecurrings();
     await queryClient.invalidateQueries();
@@ -96,7 +96,7 @@ function RecurringListPage() {
       )}/>
 
       <p className="settings-footnote recurring-intro">
-        보험료·통신비·적금 자동이체처럼 매달 나가는 거래를 등록하면, 달이 바뀐 뒤 앱을 처음 열 때 그 달 거래가 거래일과 상관없이 한 번에 기록됩니다.
+        보험료·통신비·적금 자동이체처럼 매달 나가는 거래를 등록하면 거래일에 자동으로 기록됩니다. 그 전에는 거래 화면에 예정으로만 보이고 잔액과 통계에는 들어가지 않습니다.
       </p>
 
       {list.length > 0 && (

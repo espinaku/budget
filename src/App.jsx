@@ -3,7 +3,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import AppRouter from './routes/AppRouter';
 import {applyRecurrings} from './api/recurringApi.js';
 
-// 앱을 열 때와 다시 화면에 돌아올 때(홈 화면 앱은 며칠씩 켜져 있음) 이번 달까지의 자동 거래를 만든다
+// 앱을 열 때와 다시 화면에 돌아올 때(홈 화면 앱은 며칠씩 켜져 있음) 거래일이 된 자동 거래를 만든다
 function useRecurringApply() {
   const queryClient = useQueryClient();
   useEffect(() => {

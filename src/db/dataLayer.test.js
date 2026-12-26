@@ -12,7 +12,7 @@ import {
 import {getCategoryStats, getMonthlyStats, getTagStats, getYearStats} from '../api/statsApi.js';
 import {buildBackup, inspectBackup, restoreBackup} from '../api/backupApi.js';
 import {
-  applyRecurrings, createRecurring, deleteRecurring, getRecurrings, toggleRecurring, updateRecurring,
+  applyRecurrings, createRecurring, deleteRecurring, getRecurrings, getScheduled, getScheduledBalanceChanges, recordScheduledNow, toggleRecurring, updateRecurring,
 } from '../api/recurringApi.js';
 
 beforeEach(async () => {
@@ -323,12 +323,12 @@ describe('매월 자동 거래', () => {
 
   it('밀린 달부터 이번 달까지 한 번에 만들고, 다시 실행해도 중복되지 않음', async () => {
     const {living, bank} = await setup();
-    await createRecurring({name : '보험료', type : 'EXPENSE', amount : 50000, dayOfMonth : 31, startMonth : '2026-11',
+    await createRecurring({name : '보험료', type : 'EXPENSE', amount : 50000, dayOfMonth : 31, startMonth : '2026-11', shiftWeekend : false,
       categoryId : living.id, assetId : bank.id,
       amountChanges : [{fromMonth : '2027-01', amount : 55000}]});
 
-    expect(await applyRecurrings('2027-02')).toBe(4);
-    expect(await applyRecurrings('2027-02')).toBe(0);
+    expect(await applyRecurrings('2027-02-28')).toBe(4);
+    expect(await applyRecurrings('2027-02-28')).toBe(0);
     const list = (await searchTransactions({keyword : '보험료'})).items;
     expect(list.map((t) => [t.transactionDate, t.amount])).toEqual([
       ['2027-02-28', 55000], ['2027-01-31', 55000], ['2026-12-31', 50000], ['2026-11-30', 50000],
@@ -342,7 +342,7 @@ describe('매월 자동 거래', () => {
     const {living, bank} = await setup();
     await createRecurring({name : '통신비', type : 'EXPENSE', amount : 30000, dayOfMonth : 10, startMonth : '2026-12',
       categoryId : living.id, assetId : bank.id});
-    const [a, b] = await Promise.all([applyRecurrings('2026-12'), applyRecurrings('2026-12')]);
+    const [a, b] = await Promise.all([applyRecurrings('2026-12-31'), applyRecurrings('2026-12-31')]);
     expect(a + b === 1 || a === b).toBe(true);
     expect((await searchTransactions({keyword : '통신비'})).totalCount).toBe(1);
   });
@@ -351,17 +351,17 @@ describe('매월 자동 거래', () => {
     const {bank, saving} = await setup();
     const r = await createRecurring({name : '적금', type : 'TRANSFER', amount : 100000, dayOfMonth : 1,
       startMonth : '2026-12', assetId : bank.id, toAssetId : saving.id});
-    await applyRecurrings('2026-12');
+    await applyRecurrings('2026-12-31');
     expect((await getAsset(saving.id)).balance).toBe(100000);
 
     await updateRecurring(r.id, {...r, amount : 200000});
-    await applyRecurrings('2027-01');
+    await applyRecurrings('2027-01-31');
     expect((await getAsset(saving.id)).balance).toBe(300000);
 
     await toggleRecurring(r.id, '2027-01'); // 중지
-    expect(await applyRecurrings('2027-03')).toBe(0);
+    expect(await applyRecurrings('2027-03-31')).toBe(0);
     await toggleRecurring(r.id, '2027-04'); // 재개 → 4월부터
-    expect(await applyRecurrings('2027-04')).toBe(1);
+    expect(await applyRecurrings('2027-04-30')).toBe(1);
     const dates = (await searchTransactions({keyword : '적금'})).items.map((t) => t.transactionDate);
     expect(dates).toEqual(['2027-04-01', '2027-01-01', '2026-12-01']);
   });
@@ -377,9 +377,50 @@ describe('매월 자동 거래', () => {
     await expect(createRecurring({...ok, amountChanges : [{fromMonth : '2027-01', amount : 0}]})).rejects.toThrow();
 
     const r = await createRecurring(ok);
-    await applyRecurrings('2026-12');
+    await applyRecurrings('2026-12-31');
     await deleteRecurring(r.id);
     expect((await searchTransactions({keyword : '구독'})).totalCount).toBe(1);
+  });
+
+  it('거래일 전에는 예정으로만 보이고 거래일에 차감', async () => {
+    const {living, bank} = await setup();
+    const base = {type : 'EXPENSE', startMonth : '2027-01', categoryId : living.id, assetId : bank.id};
+    await createRecurring({...base, name : '메리츠', amount : 100000, dayOfMonth : 5});
+    await createRecurring({...base, name : '암보험', amount : 50000, dayOfMonth : 25});
+
+    expect(await applyRecurrings('2027-01-04')).toBe(0);
+    expect((await getAsset(bank.id)).balance).toBe(1000000);
+    expect((await getScheduled('2027-01', '2027-01-04')).map((t) => [t.name, t.date])).toEqual([['메리츠', '2027-01-05'], ['암보험', '2027-01-25']]);
+    expect(await getScheduledBalanceChanges('2027-01-04')).toEqual({[bank.id] : -150000});
+
+    // 며칠 늦게 열어도 원래 거래일로 기록
+    expect(await applyRecurrings('2027-01-08')).toBe(1);
+    expect((await searchTransactions({keyword : '메리츠'})).items[0].transactionDate).toBe('2027-01-05');
+    expect((await getAsset(bank.id)).balance).toBe(900000);
+    expect(await getScheduledBalanceChanges('2027-01-08')).toEqual({[bank.id] : -50000});
+    // 다음 달을 미리 보기
+    expect(await getScheduled('2027-02', '2027-01-08')).toHaveLength(2);
+  });
+
+  it('지금 기록: 오늘 날짜로 한 번만 만들고 거래일에 다시 만들지 않음', async () => {
+    const {living, bank} = await setup();
+    const r = await createRecurring({name : '암보험', type : 'EXPENSE', amount : 50000, dayOfMonth : 25, startMonth : '2027-01',
+      categoryId : living.id, assetId : bank.id});
+    expect((await recordScheduledNow(r.id, '2027-01-20')).transactionDate).toBe('2027-01-20');
+    expect(await recordScheduledNow(r.id, '2027-01-20')).toBeNull();
+    expect(await applyRecurrings('2027-01-31')).toBe(0);
+    expect(await getScheduled('2027-01', '2027-01-20')).toEqual([]);
+    expect((await getAsset(bank.id)).balance).toBe(950000);
+  });
+
+  it('말일이 주말이라 다음 달로 밀려도 두 달 모두 한 번씩 만듦', async () => {
+    const {living, bank} = await setup();
+    await createRecurring({name : '관리비', type : 'EXPENSE', amount : 1000, dayOfMonth : 31, startMonth : '2027-01',
+      categoryId : living.id, assetId : bank.id}); // 1/31(일) → 2/1, 2/28(일) → 3/1
+    expect(await applyRecurrings('2027-01-31')).toBe(0);
+    expect(await applyRecurrings('2027-02-01')).toBe(1);
+    expect(await applyRecurrings('2027-03-01')).toBe(1);
+    expect((await searchTransactions({keyword : '관리비'})).items.map((t) => t.transactionDate)).toEqual(['2027-03-01', '2027-02-01']);
   });
 
   it('자산이 지워져 만들 수 없으면 멈추고 사유 기록', async () => {
@@ -387,7 +428,7 @@ describe('매월 자동 거래', () => {
     await createRecurring({name : '관리비', type : 'EXPENSE', amount : 1000, dayOfMonth : 1, startMonth : '2026-12',
       categoryId : living.id, assetId : bank.id});
     await db.assets.delete(bank.id);
-    expect(await applyRecurrings('2026-12')).toBe(0);
+    expect(await applyRecurrings('2026-12-31')).toBe(0);
     const [r] = await getRecurrings();
     expect(r.lastError).toBe('자산을 찾을 수 없습니다.');
     expect(r.lastAppliedMonth).toBeNull();
@@ -473,7 +514,7 @@ describe('백업', () => {
     const bank = await createAsset({name : '국민', type : 'BANK', balance : 1000});
     await createRecurring({name : '보험', type : 'EXPENSE', amount : 100, dayOfMonth : 1, startMonth : '2026-10',
       categoryId : cat.id, assetId : bank.id});
-    await applyRecurrings('2026-10');
+    await applyRecurrings('2026-10-31');
     const backup = JSON.parse(JSON.stringify(await buildBackup()));
     expect(inspectBackup(backup).counts.recurrings).toBe(1);
 
@@ -481,7 +522,7 @@ describe('백업', () => {
     await db.open();
     await restoreBackup(backup);
     expect((await getRecurrings())[0]).toMatchObject({name : '보험', lastAppliedMonth : '2026-10'});
-    expect(await applyRecurrings('2026-10')).toBe(0); // 복원한 기기에서 같은 달을 다시 만들지 않음
+    expect(await applyRecurrings('2026-10-31')).toBe(0); // 복원한 기기에서 같은 달을 다시 만들지 않음
 
     const old = JSON.parse(JSON.stringify(backup));
     delete old.data.recurrings;

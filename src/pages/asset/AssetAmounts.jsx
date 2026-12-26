@@ -12,7 +12,8 @@ function InOut({income, expense}) {
   );
 }
 
-function AssetAmounts({asset, usage, monthNumber}) {
+// scheduledChange : 이번 달 남은 예정 거래가 잔액에 줄 변화 (없으면 undefined)
+function AssetAmounts({asset, usage, monthNumber, scheduledChange}) {
   const expense = usage?.expense ?? 0;
   const income = usage?.income ?? 0;
   const transferIn = usage?.transferIn ?? 0;
@@ -32,6 +33,9 @@ function AssetAmounts({asset, usage, monthNumber}) {
   return (
     <div className="asset-amounts">
       {asset.balance != null && <span className="amount">{Number(asset.balance).toLocaleString()}원</span>}
+      {asset.balance != null && !!scheduledChange && (
+        <span className="list-item-meta">예정 반영 후 {(asset.balance + scheduledChange).toLocaleString()}원</span>
+      )}
       {(income > 0 || expense > 0) && (
         <span className="list-item-meta">
           {monthNumber}월 <InOut income={income} expense={expense}/>
