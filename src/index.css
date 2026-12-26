@@ -3144,6 +3144,67 @@ body {
   font-weight: 700;
 }
 
+/* 간격은 .entry-detail의 gap으로만 */
+.entry-detail .form-field {
+  margin-bottom: 0;
+}
+
+/* 키패드가 떠 있으면 보이는 곳이 좁으므로 간결하게: 이름표 숨김, 카테고리·태그는 한 줄 가로 스크롤 */
+.has-keyboard .entry-detail {
+  gap: 10px;
+}
+
+.has-keyboard .entry-label,
+.has-keyboard .entry-detail > .form-field > label {
+  display: none;
+}
+
+.has-keyboard .entry-options {
+  flex-wrap: nowrap;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.has-keyboard .entry-options::-webkit-scrollbar {
+  display: none;
+}
+
+.has-keyboard .entry-option {
+  flex: 0 0 auto;
+}
+
+/* 저장 줄도 낮게. 취소는 위의 X로 */
+.sheet-backdrop.has-keyboard .sheet-body:has(.entry-detail) .form-actions {
+  margin-top: 10px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.has-keyboard .sheet-body:has(.entry-detail) .form-actions-cancel {
+  display: none;
+}
+
+.has-keyboard .sheet-body:has(.entry-detail) .form-actions .btn {
+  flex: 1;
+}
+
+/* iOS는 키패드가 뜰 때 화면을 밀어 올려 시트 아래로 뒤 목록이 비칠 수 있음. 흰 바탕을 아래로 더 늘림 */
+.has-keyboard .sheet::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  background: var(--color-surface);
+}
+
+.sheet {
+  position: relative;
+}
+
 /* ==================== 예정 (거래일 전 자동 거래) ==================== */
 .scheduled {
   margin-bottom: 12px;

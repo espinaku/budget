@@ -407,6 +407,12 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
     ? quickSuggestion.data.tags.filter((t) => String(t.id) !== String(form.tagId)).slice(0, 3)
     : [];
 
+  // 2단계 카테고리 버튼: 지출이면 수입 카테고리는 빼고, 수입이면 수입 카테고리를 앞에
+  const isPicked = (c) => String(c.id) === String(form.categoryId);
+  const entryCategories = (categories ?? [])
+    .filter((c) => isPicked(c) || (c.isVisible && !(form.type === 'EXPENSE' && isIncomeCategory(c))))
+    .sort((a, b) => (form.type === 'INCOME' ? isIncomeCategory(b) - isIncomeCategory(a) : 0));
+
   if (padMode && padStep === 'amount') {
     return (
       <div className="form-card">
@@ -426,7 +432,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
       {padMode && (
         <EntryDetail
           form={form} memoText={quickText} onMemoChange={handleQuickChange} autoFocus={focusMemo}
-          categories={(categories ?? []).filter((c) => c.isVisible || String(c.id) === String(form.categoryId))}
+          categories={entryCategories}
           tags={tags ?? []} onPickCategory={pickCategory}
           onPickTag={(tag) => (tag ? pickTag(tag) : handleChange({target : {name : 'tagId', value : ''}}))}
           onChange={handleChange}
@@ -595,7 +601,7 @@ function TransactionForm({initialValue, onSubmit, onCancel, onDelete, submitting
 
       <div className="form-actions">
         {onDelete && <Button type="button" variant="danger" size="sm" className="form-actions-delete" onClick={onDelete}>삭제</Button>}
-        {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel}>취소</Button>}
+        {onCancel && <Button type="button" variant="ghost" size="sm" className="form-actions-cancel" onClick={onCancel}>취소</Button>}
         <Button type="submit" size="sm" disabled={submitting}>
           {submitting ? '저장 중...' : '저장'}
         </Button>

@@ -1,9 +1,28 @@
+import {useEffect, useRef} from "react";
 import FormField from "../../components/common/FormField.jsx";
 import Icon from "../../components/common/Icon.jsx";
 import Input from "../../components/common/Input.jsx";
 import Select from "../../components/common/Select.jsx";
 
 const TYPE_LABEL = {EXPENSE : '지출', INCOME : '수입', TRANSFER : '이체'};
+
+// 고르는 버튼 묶음. 키패드가 떠 있으면 한 줄 가로 스크롤이 되므로(CSS) 고른 버튼이 보이게 밀어 줌
+function OptionRow({label, activeKey, children}) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const row = ref.current;
+    const active = row?.querySelector('.is-active');
+    if (!active) return;
+    const left = active.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + active.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left - 20;
+  }, [activeKey]);
+  return (
+    <div className="entry-group" role="group" aria-label={label}>
+      <span className="entry-label">{label}</span>
+      <div className="entry-options" ref={ref}>{children}</div>
+    </div>
+  );
+}
 
 // 거래 추가 2단계: 내용·카테고리·태그·자산·날짜. 위의 금액을 누르면 숫자판으로 돌아감
 // props : form, memoText/onMemoChange(내용 입력칸), autoFocus, categories, tags(고른 카테고리의 태그),
@@ -26,14 +45,13 @@ function EntryDetail({
       {amountError && <span className="form-field-error">{amountError}</span>}
 
       <FormField label="내용">
-        <Input value={memoText} onChange={onMemoChange} maxLength={100} placeholder="예: 점심 #외식 (비워도 됨)"
+        <Input aria-label="내용" value={memoText} onChange={onMemoChange} maxLength={100} placeholder="예: 점심 #외식 (비워도 됨)"
                enterKeyHint="done" autoFocus={autoFocus}/>
       </FormField>
 
       {!isTransfer && (
-        <div className="entry-group" role="group" aria-label="카테고리">
-          <span className="entry-label">카테고리</span>
-          <div className="entry-options">
+        <>
+          <OptionRow label="카테고리" activeKey={form.categoryId}>
             {categories.map((c) => (
               <button key={c.id} type="button" aria-pressed={same(c.id, form.categoryId)}
                       className={`entry-option${same(c.id, form.categoryId) ? ' is-active' : ''}`}
@@ -41,24 +59,21 @@ function EntryDetail({
                 {c.icon} {c.name}
               </button>
             ))}
-          </div>
+          </OptionRow>
           {categoryError && <span className="form-field-error">{categoryError}</span>}
-        </div>
+        </>
       )}
 
       {!isTransfer && form.categoryId && tags.length > 0 && (
-        <div className="entry-group" role="group" aria-label="태그">
-          <span className="entry-label">태그</span>
-          <div className="entry-options">
-            {tags.map((t) => {
-              const active = same(t.id, form.tagId);
-              return (
-                <button key={t.id} type="button" aria-pressed={active} className={`entry-option${active ? ' is-active' : ''}`}
-                        onClick={() => onPickTag(active ? null : t)}>#{t.name}</button>
-              );
-            })}
-          </div>
-        </div>
+        <OptionRow key={form.categoryId} label="태그" activeKey={form.tagId}>
+          {tags.map((t) => {
+            const active = same(t.id, form.tagId);
+            return (
+              <button key={t.id} type="button" aria-pressed={active} className={`entry-option${active ? ' is-active' : ''}`}
+                      onClick={() => onPickTag(active ? null : t)}>#{t.name}</button>
+            );
+          })}
+        </OptionRow>
       )}
 
       <div className="form-row">
