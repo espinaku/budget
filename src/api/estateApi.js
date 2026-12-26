@@ -34,7 +34,9 @@ const describeLoan = (loan, recurrings, transactions, today) => {
   };
 };
 
-// 목록: 저장된 값 + 계산 결과 {debt(남은 대출 합), equity(집값 - 대출)}
+// 목록: 저장된 값 + 계산 결과
+//   debt(남은 대출 합), equity(시세 - 남은 대출), borrowed(처음 빌린 합), repaid(갚은 원금 합)
+//   구매 금액이 있으면 ownMoney(구매 금액 - 빌린 돈), gain(시세 - 구매 금액). equity = ownMoney + repaid + gain
 export const getEstates = async (today = todayLocal()) => {
   const [estates, recurrings] = await Promise.all([db.estates.orderBy('sortOrder').toArray(), db.recurrings.toArray()]);
   const ids = estates.flatMap((e) => e.loans.map((l) => l.recurringId)).filter((id) => id != null);
@@ -42,7 +44,15 @@ export const getEstates = async (today = todayLocal()) => {
   return estates.map((e) => {
     const loans = e.loans.map((l) => describeLoan(l, recurrings, transactions, today));
     const debt = loans.reduce((sum, l) => sum + l.currentBalance, 0);
-    return {...e, loans, debt, equity : e.value - debt};
+    const borrowed = loans.reduce((sum, l) => sum + l.principal, 0);
+    const purchasePrice = e.purchasePrice ?? null; // 구매 금액 칸이 생기기 전에 저장한 행에는 없음
+    return {
+      ...e, loans, debt, borrowed, purchasePrice,
+      equity : e.value - debt,
+      repaid : borrowed - debt,
+      ownMoney : purchasePrice == null ? null : purchasePrice - borrowed,
+      gain : purchasePrice == null ? null : e.value - purchasePrice,
+    };
   });
 };
 
@@ -50,7 +60,8 @@ export const getEstates = async (today = todayLocal()) => {
 const buildRow = (p, before, today) => {
   requireText(p.name, NAME_MAX_LENGTH);
   const value = Number(p.value);
-  if (!isValidAmount(value)) fail('ESTATE_INVALID');
+  const purchasePrice = toId(p.purchasePrice); // 비워 두면 null
+  if (!isValidAmount(value) || (purchasePrice != null && !isValidAmount(purchasePrice))) fail('ESTATE_INVALID');
   const loans = (p.loans ?? []).map((l, i) => {
     const row = {
       key : l.key ?? `${Date.now()}-${i}`,
@@ -77,7 +88,7 @@ const buildRow = (p, before, today) => {
   });
   const linked = loans.map((l) => l.recurringId).filter((id) => id != null);
   if (new Set(linked).size !== linked.length) fail('ESTATE_LINK_DUPLICATED');
-  return {name : p.name.trim(), value, loans};
+  return {name : p.name.trim(), value, purchasePrice, loans};
 };
 
 export const createEstate = async (payload, today = todayLocal()) => {

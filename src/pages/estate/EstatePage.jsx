@@ -8,7 +8,7 @@ import Button from "../../components/common/Button.jsx";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import Sheet from "../../components/common/Sheet.jsx";
 import TopBar from "../../components/common/TopBar.jsx";
-import {formatMonthLabel, formatShortDay, getCurrentMonth} from "../../utils/month.js";
+import {formatMonthLabel, formatShortDay} from "../../utils/month.js";
 import {DESKTOP_QUERY, useMediaQuery} from "../../utils/useMediaQuery.js";
 import {axisTick, compactWon, percent, tooltipStyle, won} from "../stats/chartUtils.js";
 import EstateForm from "./EstateForm.jsx";
@@ -28,6 +28,48 @@ function SplitBar({parts}) {
           <span key={name}><i style={{background : color}}/>{name} <b>{won(v)}</b> <em>{percent(v, total)}</em></span>
         ))}
       </div>
+    </>
+  );
+}
+
+// 구매했을 때와 지금 비교, 내 몫이 어디서 왔는지
+function EstateSummary({estate : e}) {
+  const signed = (v) => (v > 0 ? `+${won(v)}` : won(v));
+  const now = e.equity >= 0
+    ? <SplitBar parts={[['내 몫', e.equity, 'var(--series-1)'], ['남은 대출', e.debt, 'var(--series-muted)']]}/>
+    : <p className="estate-warning">남은 대출이 시세보다 많습니다.</p>;
+  const hasPurchase = e.purchasePrice != null;
+  return (
+    <>
+      <span className="kpi-label">내 몫 (시세 − 남은 대출)</span>
+      <strong className="estate-equity">{won(e.equity)}</strong>
+      <div className={hasPurchase ? 'estate-compare' : ''}>
+        {hasPurchase && (
+          <section>
+            <h3>구매했을 때 <b>{won(e.purchasePrice)}</b></h3>
+            {e.ownMoney >= 0
+              ? <SplitBar parts={[['내 돈', e.ownMoney, 'var(--series-1)'], ['대출', e.borrowed, 'var(--series-muted)']]}/>
+              : <p className="estate-note">빌린 돈 {won(e.borrowed)}이 구매 금액보다 많습니다.</p>}
+          </section>
+        )}
+        <section>
+          <h3>지금 시세 <b>{won(e.value)}</b></h3>
+          {now}
+        </section>
+      </div>
+      {hasPurchase ? (
+        <dl className="estate-facts estate-facts--money">
+          <div><dt>처음 낸 내 돈</dt><dd>{won(e.ownMoney)}</dd></div>
+          <div><dt>갚은 원금</dt><dd>{signed(e.repaid)}</dd></div>
+          <div>
+            <dt>시세 변동</dt>
+            <dd className={e.gain > 0 ? 'is-good' : e.gain < 0 ? 'is-bad' : ''}>
+              {signed(e.gain)} <small>{e.gain > 0 ? '+' : ''}{((e.gain / e.purchasePrice) * 100).toFixed(1)}%</small>
+            </dd>
+          </div>
+        </dl>
+      ) : <p className="estate-note">수정에서 구매 금액을 넣으면 살 때와 지금을 비교해 볼 수 있습니다.</p>}
+      {hasPurchase && <p className="estate-note">세 금액을 더하면 내 몫이 됩니다. 세금, 중개 수수료, 낸 이자는 넣지 않았습니다.</p>}
     </>
   );
 }
@@ -170,7 +212,7 @@ function EstatePage() {
       {error && <p className="state-message is-error">에러: {error.message}</p>}
       {data?.length === 0 && (
         <div className="empty-state">
-          집값과 대출을 넣으면 내 몫과 대출이 줄어드는 모습을 볼 수 있습니다.<br/>총자산과 통계에는 들어가지 않습니다.
+          구매 금액, 시세, 대출을 넣으면 내 몫과 대출이 줄어드는 모습을 볼 수 있습니다.<br/>총자산과 통계에는 들어가지 않습니다.
         </div>
       )}
 
@@ -180,12 +222,7 @@ function EstatePage() {
             <h2>{e.name}</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(e)}>수정</Button>
           </header>
-          <span className="kpi-label">내 몫 (집값 − 남은 대출)</span>
-          <strong className="estate-equity">{won(e.equity)}</strong>
-          {e.equity >= 0
-            ? <SplitBar parts={[['내 몫', e.equity, 'var(--series-1)'], ['대출', e.debt, 'var(--series-muted)']]}/>
-            : <p className="estate-warning">남은 대출이 집값보다 많습니다.</p>}
-          <span className="estate-note">집값 {won(e.value)} · {formatMonthLabel(getCurrentMonth())} 기준</span>
+          <EstateSummary estate={e}/>
           {e.loans.map((l) => <LoanSection key={l.key} loan={l}/>)}
         </article>
       ))}

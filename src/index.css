@@ -4071,3 +4071,56 @@ button.dash-row:hover {
     display: none;
   }
 }
+
+.estate-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 8px 0;
+}
+
+.estate-card section > h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.estate-card .estate-loan > h3 {
+  justify-content: flex-start;
+  align-items: baseline;
+  margin: 0;
+  font-size: 16px;
+}
+
+.estate-compare .estate-bar {
+  margin-bottom: 8px;
+}
+
+.estate-facts dd.is-good { color: var(--color-income); }
+.estate-facts dd.is-bad { color: var(--color-expense); }
+.estate-facts dd small { font-weight: 400; }
+
+@media (max-width: 760px) {
+  .estate-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 폰: 억 단위 금액이 넘치지 않게 한 줄씩 */
+@media (max-width: 760px) {
+  .estate-facts--money {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .estate-facts--money > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .estate-facts--money dd {
+    margin: 0;
+  }
+}

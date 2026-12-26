@@ -42,6 +42,7 @@ function EstateForm({initialValue, onSubmit, onCancel, onDelete, submitting}) {
   const [form, setForm] = useState(() => ({
     name : initialValue?.name ?? '',
     value : text(initialValue?.value),
+    purchasePrice : text(initialValue?.purchasePrice),
     loans : initialValue ? initialValue.loans.map(toLoanForm) : [EMPTY_LOAN],
   }));
   const [error, setError] = useState('');
@@ -60,7 +61,7 @@ function EstateForm({initialValue, onSubmit, onCancel, onDelete, submitting}) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.name.trim()) return setError('이름을 입력해 주세요.');
-    if (!Number(form.value)) return setError('집값을 입력해 주세요.');
+    if (!Number(form.value)) return setError('현재 시세를 입력해 주세요.');
     for (const l of form.loans) {
       if (!Number(l.principal)) return setError('처음 빌린 금액을 입력해 주세요.');
       if (l.balance === '') return setError('지금 남은 대출을 입력해 주세요.');
@@ -71,17 +72,19 @@ function EstateForm({initialValue, onSubmit, onCancel, onDelete, submitting}) {
     onSubmit({
       name : form.name.trim(),
       value : Number(form.value),
+      purchasePrice : Number(form.purchasePrice) || null,
       loans : form.loans.map((l) => ({...l, principal : Number(l.principal), balance : Number(l.balance), rate : Number(l.rate)})),
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="form-card estate-form">
+      <FormField label="이름">
+        <Input aria-label="이름" value={form.name} maxLength={30} placeholder="우리집" onChange={(e) => set({name : e.target.value})}/>
+      </FormField>
       <div className="form-row">
-        <FormField label="이름">
-          <Input aria-label="이름" value={form.name} maxLength={30} placeholder="우리집" onChange={(e) => set({name : e.target.value})}/>
-        </FormField>
-        <MoneyField label="집값 (대략)" value={form.value} placeholder="400,000,000" onChange={(value) => set({value})}/>
+        <MoneyField label="구매 금액" value={form.purchasePrice} placeholder="350,000,000" onChange={(purchasePrice) => set({purchasePrice})}/>
+        <MoneyField label="현재 시세 (대략)" value={form.value} placeholder="400,000,000" onChange={(value) => set({value})}/>
       </div>
 
       {form.loans.map((l, i) => (

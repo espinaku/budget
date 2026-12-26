@@ -72,7 +72,7 @@ const ROW_CHECKS = {
       : isId(r.categoryId) && (r.assetId == null || isId(r.assetId))),
   recurrings : (r) => isText(r.name) && TRANSACTION_TYPES.includes(r.type) && isValidAmount(r.amount)
     && Number.isInteger(r.dayOfMonth) && isText(r.startMonth) && Array.isArray(r.amountChanges ?? []),
-  estates : (r) => isText(r.name) && isValidAmount(r.value) && Number.isInteger(r.sortOrder) && Array.isArray(r.loans)
+  estates : (r) => isText(r.name) && isValidAmount(r.value) && (r.purchasePrice == null || isValidAmount(r.purchasePrice)) && Number.isInteger(r.sortOrder) && Array.isArray(r.loans)
     && r.loans.every((l) => l && isValidAmount(l.principal) && Number.isInteger(l.balance) && Number.isFinite(l.rate)
       && LOAN_METHODS.includes(l.method) && isRealDate(l.baseDate) && isText(l.maturity)),
 };

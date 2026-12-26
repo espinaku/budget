@@ -470,6 +470,22 @@ describe('부동산·대출', () => {
     expect((await getEstates('2027-02-15'))[0].debt).toBe(99250000 - (1000000 - 297750));
   });
 
+  it('구매 금액: 내 몫 = 처음 낸 돈 + 갚은 원금 + 시세 변동, 비워 둘 수 있고 백업에 포함', async () => {
+    const {estate, loan} = await setup();
+    expect((await getEstates('2026-12-26'))[0]).toMatchObject({purchasePrice : null, ownMoney : null, gain : null});
+    await updateEstate(estate.id, {name : '집', value : 300000000, purchasePrice : 250000000, loans : [loan]}, '2026-12-26');
+    const [e] = await getEstates('2026-12-26');
+    expect(e).toMatchObject({ownMoney : 130000000, repaid : 20000000, gain : 50000000, equity : 200000000});
+    expect(e.ownMoney + e.repaid + e.gain).toBe(e.equity);
+    await expect(createEstate({name : '집', value : 1000, purchasePrice : -1, loans : []})).rejects.toThrow('부동산·대출 정보');
+
+    // 구매 금액 칸이 없던 행도 열리고 복원됨
+    const backup = await buildBackup();
+    delete backup.data.estates[0].purchasePrice;
+    await restoreBackup(backup);
+    expect((await getEstates('2026-12-26'))[0]).toMatchObject({purchasePrice : null, equity : 200000000});
+  });
+
   it('잘못된 값 거부, 백업·복원, 부동산이 없는 예전 백업도 복원', async () => {
     const {loan} = await setup();
     const make = (changes) => createEstate({name : '집', value : 1000, loans : [{...loan, recurringId : null, ...changes}]}, '2026-12-26');
