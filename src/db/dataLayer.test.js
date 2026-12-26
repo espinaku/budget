@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import {createEstate, getEstates, updateEstate} from '../api/estateApi.js';
 import {getDashboard} from '../api/dashboardApi.js';
 import {beforeEach, describe, expect, it} from 'vitest';
 import Dexie from 'dexie';
@@ -436,6 +437,58 @@ describe('매월 자동 거래', () => {
   });
 });
 
+describe('부동산·대출', () => {
+  const setup = async () => {
+    const [living] = await getCategories();
+    const bank = await createAsset({name : '통장', type : 'BANK', balance : 5000000});
+    const r = await createRecurring({name : '대출', type : 'EXPENSE', amount : 1000000, dayOfMonth : 14, startMonth : '2027-01',
+      categoryId : living.id, assetId : bank.id});
+    const loan = {name : '주담대', principal : 120000000, balance : 100000000, rate : 3.6, method : 'EQUAL_PAYMENT', maturity : '2036-12', recurringId : r.id};
+    const estate = await createEstate({name : '우리집', value : 300000000, loans : [loan]}, '2026-12-26');
+    return {bank, estate, loan};
+  };
+
+  it('자동 거래가 기록되면 원금만큼 줄고, 자산 합계는 그대로', async () => {
+    const {bank, estate} = await setup();
+    expect((await getEstates('2026-12-26'))[0]).toMatchObject({debt : 100000000, equity : 200000000});
+    expect((await getEstates('2026-12-26'))[0].loans[0].plan.rows[0]).toMatchObject({month : '2027-01', interest : 300000, principal : 700000});
+    await applyRecurrings('2027-01-14');
+    const [e] = await getEstates('2027-01-14');
+    expect(e.debt).toBe(99300000);
+    expect(e.loans[0].plan.rows[0].month).toBe('2027-02');
+    expect((await getAsset(bank.id)).balance).toBe(4000000);
+    expect((await getDashboard('2027-01', '2027-01-14')).current.assets).toBe(4000000);
+
+    // 이름만 고치면 기준 유지, 은행 잔액을 새로 넣으면 그때부터
+    const form = {name : '집', value : e.value, loans : e.loans.map((l) => ({...l, balance : l.currentBalance}))};
+    await updateEstate(estate.id, form, '2027-01-20');
+    expect((await db.estates.get(estate.id)).loans[0]).toMatchObject({balance : 100000000, baseDate : '2026-12-26'});
+    form.loans[0].balance = 99250000;
+    await updateEstate(estate.id, form, '2027-01-20');
+    expect((await getEstates('2027-01-20'))[0].debt).toBe(99250000);
+    await applyRecurrings('2027-02-15');
+    expect((await getEstates('2027-02-15'))[0].debt).toBe(99250000 - (1000000 - 297750));
+  });
+
+  it('잘못된 값 거부, 백업·복원, 부동산이 없는 예전 백업도 복원', async () => {
+    const {loan} = await setup();
+    const make = (changes) => createEstate({name : '집', value : 1000, loans : [{...loan, recurringId : null, ...changes}]}, '2026-12-26');
+    await expect(make({balance : 130000000})).rejects.toThrow('부동산·대출 정보');
+    await expect(make({rate : ''})).rejects.toThrow();
+    await expect(make({maturity : ''})).rejects.toThrow();
+    await expect(createEstate({name : '집', value : 1000, loans : [loan, loan]})).rejects.toThrow('하나에만');
+
+    const backup = await buildBackup();
+    await db.estates.clear();
+    expect(inspectBackup(JSON.stringify(backup)).counts.estates).toBe(1);
+    await restoreBackup(backup);
+    expect((await getEstates('2026-12-26'))[0].debt).toBe(100000000);
+    delete backup.data.estates;
+    await restoreBackup(backup);
+    expect(await getEstates()).toEqual([]);
+  });
+});
+
 describe('PC 대시보드', () => {
   it('이번 달은 지난달 같은 날까지와 비교, 평균은 기록이 있는 달만, 월말 자산은 거꾸로 계산', async () => {
     const [living, food] = await getCategories();
@@ -545,7 +598,7 @@ describe('백업', () => {
     await tx({type : 'EXPENSE', amount : 100, assetId : bank.id, categoryId : cat.id});
     const backup = JSON.parse(JSON.stringify(await buildBackup()));
 
-    expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 1, tags : 0, transactions : 1, recurrings : 0});
+    expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 1, tags : 0, transactions : 1, recurrings : 0, estates : 0});
     expect(() => inspectBackup('{"app":"x"}')).toThrow('백업 파일 형식');
 
     await db.delete();
@@ -599,7 +652,7 @@ describe('백업', () => {
 
     it('앱이 만든 백업은 모든 종류의 행이 통과한다', async () => {
       const backup = await validBackup();
-      expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 2, tags : 1, transactions : 3, recurrings : 0});
+      expect(inspectBackup(backup).counts).toEqual({categories : 8, assets : 2, tags : 1, transactions : 3, recurrings : 0, estates : 0});
     });
 
     it.each([

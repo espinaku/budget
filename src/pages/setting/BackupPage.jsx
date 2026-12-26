@@ -15,6 +15,7 @@ const COUNT_LABELS = [
   ['categories', '카테고리'],
   ['tags', '태그'],
   ['recurrings', '자동 거래'],
+  ['estates', '부동산'],
 ];
 
 // 데이터 백업·복원 화면.

@@ -15,6 +15,7 @@ const PATHS = {
   chart : 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
   wallet : 'M3 7h18v12H3zM3 11h18M16 15h2',
   sliders : 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  building : 'M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4',
   folder : 'M3 6h6l2 3h10v10H3z',
   tag : 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   sparkle : 'M12 3l1.8 5.7L19.5 10.5l-5.7 1.8L12 18l-1.8-5.7L4.5 10.5l5.7-1.8zM19 16v4M17 18h4',

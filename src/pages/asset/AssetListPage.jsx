@@ -2,7 +2,9 @@ import {useMemo, useState} from "react";
 import {Link, useNavigate} from "react-router-dom";
 import {useQuery} from "@tanstack/react-query";
 import {getAssets, getAssetUsage} from "../../api/assetApi.js";
+import {getEstates} from "../../api/estateApi.js";
 import {getScheduledBalanceChanges} from "../../api/recurringApi.js";
+import Icon from "../../components/common/Icon.jsx";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {getCurrentMonth} from "../../utils/month.js";
@@ -32,6 +34,9 @@ function AssetListPage() {
     queryKey: ['assets', 'scheduled'],
     queryFn: () => getScheduledBalanceChanges(),
   });
+
+  const {data : estates} = useQuery({queryKey : ['assets', 'estates'], queryFn : () => getEstates()});
+  const estateSum = (key) => (estates ?? []).reduce((sum, e) => sum + e[key], 0);
 
   const usageMap = useMemo(
     () => new Map((usageData ?? []).map((u) => [u.assetId, u])),
@@ -96,6 +101,20 @@ function AssetListPage() {
           </ul>
         </>
       ))}
+
+      {/* 총자산과 섞이지 않게 목록 아래 따로 둠 */}
+      {estates && (
+        <Link to="/assets/estate" className="card estate-link">
+          <Icon name="building" size={20}/>
+          <span className="estate-link-main">
+            부동산·대출
+            <small>{estates.length ? `남은 대출 ${estateSum('debt').toLocaleString()}원` : '총자산과 따로 관리'}</small>
+          </span>
+          <span className="estate-link-side">
+            {estates.length ? <>{estateSum('equity').toLocaleString()}원<small>내 몫</small></> : '추가하기'}
+          </span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import SettingsPage from "../pages/setting/SettingsPage.jsx";
 import BackupPage from "../pages/setting/BackupPage.jsx";
 import RecurringListPage from "../pages/recurring/RecurringListPage.jsx";
 import YearStatsPage from "../pages/stats/YearStatsPage.jsx";
+import EstatePage from "../pages/estate/EstatePage.jsx";
 import DashboardPage from "../pages/dashboard/DashboardPage.jsx";
 import {DESKTOP_QUERY, useMediaQuery} from "../utils/useMediaQuery.js";
 import MonthStatsPage from "../pages/stats/MonthStatsPage.jsx";
@@ -18,6 +19,7 @@ const PAGES = [
   {path : '/transactions', element : <TransactionListPage />},
   {path : '/stats/year', element : <YearStatsPage />},
   {path : '/assets', element : <AssetListPage />},
+  {path : '/assets/estate', element : <EstatePage />},
   {path : '/assets/:id', element : <AssetDetailPage />},
   {path : '/settings', element : <SettingsPage />},
   {path : '/settings/assets', element : <AssetManagePage />},

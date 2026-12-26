@@ -20,6 +20,11 @@ db.version(2).stores({
   await fillMissingCategoryColors(tx.table('categories'));
 });
 
+// v3: 부동산·대출(estates) 추가. 대출은 행 안의 loans 배열
+db.version(3).stores({
+  estates      : '++id, sortOrder',
+});
+
 // 기본 카테고리 (백엔드 DefaultCategories.java와 동일)
 export const DEFAULT_CATEGORIES = [
   {name : '생활비', icon : '🏠', color : '#4A90D9'},

@@ -3838,3 +3838,236 @@ button.dash-row:hover {
 .dash-grid--3 .donut-legend {
   width: 100%;
 }
+
+/* ==================== 부동산·대출 ==================== */
+@media (min-width: 1024px) and (hover: hover) {
+  .app-main:has(.estate-page) {
+    max-width: 960px;
+    padding: 24px 28px 48px;
+  }
+}
+
+.estate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 20px;
+}
+
+.estate-header,
+.estate-progress-text,
+.estate-next h4,
+.estate-charts h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.estate-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.estate-equity {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.estate-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.estate-bar i {
+  display: block;
+  height: 100%;
+}
+
+.estate-bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+
+.estate-bar-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+
+.estate-bar-legend b {
+  color: var(--color-text);
+}
+
+.estate-bar-legend em {
+  font-style: normal;
+}
+
+.estate-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.estate-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-bg);
+  color: var(--color-expense);
+  font-size: 13.5px;
+}
+
+.estate-loan {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border);
+}
+
+.estate-loan h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.estate-loan h3 small {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.estate-loan h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.estate-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.estate-progress-text {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 14px;
+}
+
+.estate-next {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.estate-next h4 {
+  margin: 0;
+}
+
+.estate-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.estate-facts > div {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.estate-facts dt {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.estate-facts dd {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+.estate-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 760px) {
+  .estate-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.estate-loan-fields {
+  margin: 0 0 12px;
+  padding: 12px 12px 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.estate-loan-fields legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.estate-loan-remove {
+  align-self: center;
+  justify-self: end;
+}
+
+.estate-readable {
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.estate-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 16px;
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.estate-link-main {
+  flex: 1;
+}
+
+.estate-link-side {
+  text-align: right;
+}
+
+.estate-link small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* 폰: 낸 돈(원금 + 이자)은 빼고 남은 대출까지 한 화면에 */
+@media (max-width: 480px) {
+  .estate-history :is(th, td):nth-child(2) {
+    display: none;
+  }
+}

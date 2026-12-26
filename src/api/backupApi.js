@@ -1,5 +1,6 @@
 import {db, fillMissingCategoryColors, getMeta, now, setMeta} from '../db/db.js';
 import {fail} from '../db/errors.js';
+import {LOAN_METHODS} from '../db/loanRules.js';
 import {ASSET_TYPES, isValidAmount, TRANSACTION_TYPES} from '../db/transactionRules.js';
 import {isRealDate} from '../utils/month.js';
 
@@ -7,9 +8,9 @@ import {isRealDate} from '../utils/month.js';
 
 const APP_ID = 'budget-pwa';
 const FORMAT_VERSION = 1;
-const TABLES = ['categories', 'assets', 'tags', 'transactions', 'recurrings'];
+const TABLES = ['categories', 'assets', 'tags', 'transactions', 'recurrings', 'estates'];
 // 나중에 추가된 표: 이 표가 없는 예전 백업도 복원할 수 있다 (없으면 빈 목록으로 교체)
-const OPTIONAL_TABLES = ['recurrings'];
+const OPTIONAL_TABLES = ['recurrings', 'estates'];
 const rowsOf = (backup, name) => backup.data[name] ?? (OPTIONAL_TABLES.includes(name) ? [] : undefined);
 const LAST_BACKUP_KEY = 'lastBackupAt';
 
@@ -71,6 +72,9 @@ const ROW_CHECKS = {
       : isId(r.categoryId) && (r.assetId == null || isId(r.assetId))),
   recurrings : (r) => isText(r.name) && TRANSACTION_TYPES.includes(r.type) && isValidAmount(r.amount)
     && Number.isInteger(r.dayOfMonth) && isText(r.startMonth) && Array.isArray(r.amountChanges ?? []),
+  estates : (r) => isText(r.name) && isValidAmount(r.value) && Number.isInteger(r.sortOrder) && Array.isArray(r.loans)
+    && r.loans.every((l) => l && isValidAmount(l.principal) && Number.isInteger(l.balance) && Number.isFinite(l.rate)
+      && LOAN_METHODS.includes(l.method) && isRealDate(l.baseDate) && isText(l.maturity)),
 };
 
 // 파일 내용 검사. 통과하면 테이블별 건수를 돌려준다 (복원 전 확인용)

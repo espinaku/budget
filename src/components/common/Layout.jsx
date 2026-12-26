@@ -1,4 +1,4 @@
-import {NavLink} from 'react-router-dom';
+import {NavLink, useLocation} from 'react-router-dom';
 import {DESKTOP_QUERY, useMediaQuery} from '../../utils/useMediaQuery.js';
 import BackupDropZone from './BackupDropZone.jsx';
 import Icon from './Icon.jsx';
@@ -10,11 +10,18 @@ const NAV_ITEMS = [
   {to : '/settings', label : '설정', icon : 'sliders'},
 ];
 
+const ESTATE_ITEM = {to : '/assets/estate', label : '부동산', icon : 'building'}; // PC에서만 (폰은 자산 화면에서 들어감)
 const DASHBOARD_ITEM = {to : '/dashboard', label : '대시보드', icon : 'home'}; // PC에서만
 
 function Layout({ children }) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
-  const items = isDesktop ? [DASHBOARD_ITEM, ...NAV_ITEMS.map((i) => (i.to === '/stats' ? {...i, label : '연간 통계'} : i))] : NAV_ITEMS;
+  const {pathname} = useLocation();
+  const items = !isDesktop ? NAV_ITEMS : [DASHBOARD_ITEM, ...NAV_ITEMS.flatMap((i) => {
+    if (i.to === '/stats') return {...i, label : '연간 통계'};
+    return i.to === '/assets' ? [i, ESTATE_ITEM] : i;
+  })];
+  // 부동산 주소가 /assets 아래라 PC에서 "자산"까지 함께 켜지지 않게 함
+  const isCurrent = (item, isActive) => isActive && !(isDesktop && item.to === '/assets' && pathname === ESTATE_ITEM.to);
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -24,7 +31,7 @@ function Layout({ children }) {
             <NavLink
               key={item.to}
               to={item.to}
-              className={({ isActive }) => 'app-nav-link' + (isActive ? ' is-active' : '')}
+              className={({ isActive }) => 'app-nav-link' + (isCurrent(item, isActive) ? ' is-active' : '')}
             >
               <Icon name={item.icon} className="app-nav-icon"/>
               {item.label}
