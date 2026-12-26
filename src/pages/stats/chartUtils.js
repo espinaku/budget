@@ -76,3 +76,21 @@ export const groupTop = (items, topN) => {
     },
   ];
 };
+
+// 자산별 사용: 그 달 type 금액이 있는 자산 [{key, asset, amount}] (큰 순).
+// 체크카드 사용은 체크카드 행에 표시하고, 연결 계좌에서는 중복 합산을 뺀 계좌 자체 사용만
+export const assetRowsOf = (usage, assets, type) => {
+  const key = type === 'EXPENSE' ? 'expense' : 'income';
+  const assetMap = new Map((assets ?? []).map((a) => [a.id, a]));
+  const viaCard = new Map();
+  for (const u of usage ?? []) {
+    const a = assetMap.get(u.assetId);
+    if (a?.type === 'CHECK_CARD' && a.linkedAssetId != null) {
+      viaCard.set(a.linkedAssetId, (viaCard.get(a.linkedAssetId) ?? 0) + u[key]);
+    }
+  }
+  return (usage ?? [])
+    .map((u) => ({key : u.assetId, asset : assetMap.get(u.assetId), amount : u[key] - (viaCard.get(u.assetId) ?? 0)}))
+    .filter((r) => r.asset && r.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+};

@@ -26,7 +26,7 @@ export const DEFAULT_CATEGORIES = [
   {name : '식비', icon : '🍽️', color : '#E67E22'},
   {name : '쇼핑', icon : '🛍️', color : '#9B59B6'},
   {name : '건강', icon : '🏥', color : '#1E8449'},
-  {name : '여가', icon : '🎮', color : '#1ABC9C'},
+  {name : '여가', icon : '🏝️', color : '#1ABC9C'},
   {name : '경조사', icon : '🎁', color : '#E91E63'},
   {name : '수입', icon : '💰', color : '#F1C40F'},
   {name : '기타', icon : '📦', color : '#95A5A6'},

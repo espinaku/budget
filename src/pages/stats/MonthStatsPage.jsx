@@ -10,7 +10,7 @@ import {useMediaQuery} from "../../utils/useMediaQuery.js";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {ChartCard, ChartModeToggle, DonutChart, RankBarChart} from "./charts.jsx";
 import {
-  MOBILE_QUERY, axisTick, colorOf, compactWon, percent, shortWon, signedWon, tooltipStyle, useChartMode, won,
+  MOBILE_QUERY, assetRowsOf, axisTick, colorOf, compactWon, percent, shortWon, signedWon, tooltipStyle, useChartMode, won,
 } from "./chartUtils.js";
 import {TYPE_LABEL} from "../asset/assetLabels.js";
 import StatsTabs from "./StatsTabs.jsx";
@@ -121,24 +121,7 @@ function MonthStatsPage() {
       .map((p) => ({key : p.categoryId, name : p.categoryName, totalAmount : 0, prevAmount : p.totalAmount, color : p.color})),
   ];
 
-  // 자산별: 그 달 수입·지출이 있는 자산 (체크카드 사용은 체크카드 행에 표시, 연결 계좌 중복 합산은 빼고 계좌 자체 사용만)
-  const assetMap = new Map((assets.data ?? []).map((a) => [a.id, a]));
-  const linkedUsage = new Map();
-  for (const u of usage.data ?? []) {
-    const a = assetMap.get(u.assetId);
-    if (a?.type === 'CHECK_CARD' && a.linkedAssetId != null) {
-      const prevSum = linkedUsage.get(a.linkedAssetId) ?? {income : 0, expense : 0};
-      linkedUsage.set(a.linkedAssetId, {income : prevSum.income + u.income, expense : prevSum.expense + u.expense});
-    }
-  }
-  const assetRows = (usage.data ?? [])
-    .map((u) => {
-      const linked = linkedUsage.get(u.assetId) ?? {income : 0, expense : 0};
-      const amount = type === 'EXPENSE' ? u.expense - linked.expense : u.income - linked.income;
-      return {key : u.assetId, asset : assetMap.get(u.assetId), amount};
-    })
-    .filter((r) => r.asset && r.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
+  const assetRows = assetRowsOf(usage.data, assets.data, type);
 
   const openTransactions = (filter) => navigate(`/transactions?${new URLSearchParams({month, type, ...filter})}`);
   const modeToggle = <ChartModeToggle mode={chartMode} onChange={setChartMode}/>;

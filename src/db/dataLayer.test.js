@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import {getDashboard} from '../api/dashboardApi.js';
 import {beforeEach, describe, expect, it} from 'vitest';
 import Dexie from 'dexie';
 import {db} from './db.js';
@@ -385,17 +386,17 @@ describe('매월 자동 거래', () => {
   it('거래일 전에는 예정으로만 보이고 거래일에 차감', async () => {
     const {living, bank} = await setup();
     const base = {type : 'EXPENSE', startMonth : '2027-01', categoryId : living.id, assetId : bank.id};
-    await createRecurring({...base, name : '메리츠', amount : 100000, dayOfMonth : 5});
+    await createRecurring({...base, name : '건강보험', amount : 100000, dayOfMonth : 5});
     await createRecurring({...base, name : '암보험', amount : 50000, dayOfMonth : 25});
 
     expect(await applyRecurrings('2027-01-04')).toBe(0);
     expect((await getAsset(bank.id)).balance).toBe(1000000);
-    expect((await getScheduled('2027-01', '2027-01-04')).map((t) => [t.name, t.date])).toEqual([['메리츠', '2027-01-05'], ['암보험', '2027-01-25']]);
+    expect((await getScheduled('2027-01', '2027-01-04')).map((t) => [t.name, t.date])).toEqual([['건강보험', '2027-01-05'], ['암보험', '2027-01-25']]);
     expect(await getScheduledBalanceChanges('2027-01-04')).toEqual({[bank.id] : -150000});
 
     // 며칠 늦게 열어도 원래 거래일로 기록
     expect(await applyRecurrings('2027-01-08')).toBe(1);
-    expect((await searchTransactions({keyword : '메리츠'})).items[0].transactionDate).toBe('2027-01-05');
+    expect((await searchTransactions({keyword : '건강보험'})).items[0].transactionDate).toBe('2027-01-05');
     expect((await getAsset(bank.id)).balance).toBe(900000);
     expect(await getScheduledBalanceChanges('2027-01-08')).toEqual({[bank.id] : -50000});
     // 다음 달을 미리 보기
@@ -435,6 +436,51 @@ describe('매월 자동 거래', () => {
   });
 });
 
+describe('PC 대시보드', () => {
+  it('이번 달은 지난달 같은 날까지와 비교, 평균은 기록이 있는 달만, 월말 자산은 거꾸로 계산', async () => {
+    const [living, food] = await getCategories();
+    const bank = await createAsset({name : '통장', type : 'BANK', balance : 1000000});
+    const saving = await createAsset({name : '적금', type : 'INVESTMENT', balance : 0});
+    const add = (type, amount, transactionDate, extra = {}) =>
+      tx({type, amount, memo : '', categoryId : food.id, assetId : bank.id, transactionDate, ...extra});
+    await add('EXPENSE', 10000, '2026-11-05');
+    await add('EXPENSE', 40000, '2026-11-28');
+    await add('EXPENSE', 70000, '2026-12-03');
+    await add('EXPENSE', 5000, '2026-12-04', {categoryId : living.id});
+    await tx({type : 'TRANSFER', amount : 100000, transactionDate : '2026-12-05', assetId : bank.id, toAssetId : saving.id});
+
+    const d = await getDashboard('2026-12', '2026-12-10');
+    expect(d.current).toEqual({income : 0, expense : 75000, netSaving : 100000, assets : 875000});
+    expect(d.previous).toMatchObject({expense : 10000, assets : 950000});
+    expect(d.comparedToDay).toBe(10);
+    expect(d.averageMonths).toBe(1);
+    expect(d.categories.map((c) => [c.name, c.totalAmount, c.average])).toEqual([[food.name, 70000, 50000], [living.name, 5000, 0]]);
+    expect(d.cumulative[9]).toEqual({day : 10, current : 75000, previous : 10000});
+    expect(d.cumulative[10].current).toBeNull();
+    expect(d.months).toHaveLength(6);
+    // 지난 달을 보면 전체 달끼리 비교, 그 전 기록이 없으면 비교 없음
+    expect(await getDashboard('2026-11', '2026-12-10')).toMatchObject({previous : null, comparedToDay : null, averageMonths : 0});
+  });
+});
+
+describe('거래 표 정렬', () => {
+  it('전체 결과를 정렬한 뒤 페이지로 나누고, 빈 값은 맨 뒤, 같은 값은 최근 먼저', async () => {
+    const [living, food] = await getCategories();
+    const add = (amount, transactionDate, memo, categoryId) => tx({type : 'EXPENSE', amount, memo, categoryId, transactionDate});
+    await add(3000, '2026-12-01', '커피', food.id);
+    await add(90000, '2026-12-02', '', living.id);
+    await add(3000, '2026-12-03', '간식', food.id);
+    const list = async (key, desc, extra = {}) =>
+      (await searchTransactions({sort : {key, desc}, ...extra})).items.map((t) => t.transactionDate.slice(8));
+    expect(await list('amount', true)).toEqual(['02', '03', '01']);
+    expect(await list('amount', true, {page : 1, size : 1})).toEqual(['03']);
+    expect(await list('memo', false)).toEqual(['03', '01', '02']);
+    expect(await list('memo', true)).toEqual(['01', '03', '02']);
+    expect(await list('category', false)).toEqual(['02', '03', '01']);
+    expect(await list('date', false)).toEqual(['01', '02', '03']);
+  });
+});
+
 describe('자주 쓰는 거래', () => {
   it('같은 조합을 2번 이상, 최근 90일, 횟수 순, 금액이 모두 다르면 최근 값, 자동 거래 제외', async () => {
     const [living, food] = await getCategories();
@@ -462,7 +508,7 @@ describe('자주 쓰는 거래', () => {
   it('내용 없이 태그만 적은 거래도 포함, 자산이 달라도 묶고 최근 자산·가장 잦은 금액 사용', async () => {
     const [, food] = await getCategories();
     const card = await createAsset({name : '삼성', type : 'CARD'});
-    const bank = await createAsset({name : '달달하나', type : 'BANK', balance : 100000});
+    const bank = await createAsset({name : '생활통장', type : 'BANK', balance : 100000});
     const coffee = await createTag({categoryId : food.id, name : '커피'});
     const today = new Date(2026, 11, 26);
     const add = (amount, assetId, date) =>

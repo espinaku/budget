@@ -28,13 +28,41 @@ const validatePeriod = (c) => {
   if (c.from && c.to && c.from > c.to) fail('STATS_PERIOD_INVALID');
 };
 
-// 기간·종류·자산·카테고리·태그·메모 필터 검색 (거래 화면, 자산 상세 공용)
+// 표 정렬. sort : {key, desc}. 값이 없는 거래는 방향과 상관없이 맨 뒤, 값이 같으면 최근 거래 먼저
+const TYPE_ORDER = {EXPENSE : '지출', INCOME : '수입', TRANSFER : '이체'};
+const sortTransactions = (list, sort, {assets, categories, tagMap}) => {
+  const nameOf = (rows) => {
+    const names = new Map(rows.map((r) => [r.id, r.name]));
+    return (id) => names.get(id);
+  };
+  const [assetName, categoryName] = [nameOf(assets), nameOf(categories)];
+  const valueOf = {
+    date : (t) => t.transactionDate,
+    type : (t) => TYPE_ORDER[t.type],
+    category : (t) => categoryName(t.categoryId),
+    tag : (t) => tagMap.get(t.tagId)?.name,
+    memo : (t) => t.memo,
+    asset : (t) => assetName(t.assetId),
+    amount : (t) => t.amount,
+  }[sort.key];
+  if (!valueOf) return list;
+  const sign = sort.desc ? -1 : 1;
+  return list.map((t) => [valueOf(t), t]).sort(([a, x], [b, y]) => {
+    const [noA, noB] = [a == null || a === '', b == null || b === ''];
+    if (noA !== noB) return noA ? 1 : -1;
+    const diff = noA ? 0 : typeof a === 'number' ? a - b : a.localeCompare(b, 'ko');
+    return sign * diff || compareTransactions(x, y);
+  }).map(([, t]) => t);
+};
+
+// 기간·종류·자산·카테고리·태그·메모 필터 검색 (거래 화면, 자산 상세 공용). sort를 주면 전체 결과를 정렬한 뒤 페이지로 나눔
 export const searchTransactions = async (params) => {
   const c = normalizeCondition(params);
   validatePeriod(c);
 
   const [all, assets, tagMap] = await Promise.all([db.transactions.toArray(), db.assets.toArray(), loadTagMap()]);
-  const matched = all.filter(buildMatcher(c, assets)).sort(compareTransactions);
+  let matched = all.filter(buildMatcher(c, assets)).sort(compareTransactions);
+  if (params.sort) matched = sortTransactions(matched, params.sort, {assets, categories : await db.categories.toArray(), tagMap});
 
   const start = c.page * c.size;
   const pageItems = matched.slice(start, start + c.size);

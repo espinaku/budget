@@ -6,10 +6,12 @@ import {getCategories} from "../../api/categoryApi.js";
 import {getTags} from "../../api/tagApi.js";
 import {getDailySums} from "../../api/transactionApi.js";
 import {getMonthlyStats} from "../../api/statsApi.js";
+import Button from "../../components/common/Button.jsx";
 import FilterChip from "../../components/common/FilterChip.jsx";
 import Icon from "../../components/common/Icon.jsx";
 import MonthSwitcher from "../../components/common/MonthSwitcher.jsx";
 import {ALL_MONTHS, formatDayHeader, getCurrentMonth, monthRange} from "../../utils/month.js";
+import {DESKTOP_QUERY, useMediaQuery} from "../../utils/useMediaQuery.js";
 import DayCalendar from "./DayCalendar.jsx";
 import ScheduledSection from "./ScheduledSection.jsx";
 import TransactionSearchList from "./TransactionSearchList.jsx";
@@ -35,10 +37,12 @@ const CALENDAR_KEY = 'txCalendarOpen';
 const KEYWORD_DELAY_MS = 300;
 
 // 거래 화면: 월 + 아이콘 | 이번 달 지출 요약 | 필터 칩 | (접는) 일별 달력 | 날짜별 목록
+// PC에서는 검색칸이 항상 보이고 목록 대신 넓은 표로 나온다 (달력·요약은 대시보드가 대신함)
 // 필터 상태는 URL 쿼리스트링 (뒤로가기·새로고침 유지, 대시보드 링크 진입)
 function TransactionListPage() {
   const [params, setParams] = useSearchParams();
   const [showForm, setShowForm] = useState(false);
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
 
   const month = params.get('month') || getCurrentMonth();
   const day = params.get('day') ?? '';
@@ -162,8 +166,18 @@ function TransactionListPage() {
   const openForm = () => setShowForm(true);
 
   return (
-    <div className="page">
-      <div className="tx-page-top">
+    <div className={`page${isDesktop ? ' tx-wide' : ''}`}>
+      {isDesktop && (
+        <header className="tx-wide-header">
+          <h1>거래</h1>
+          <MonthSwitcher value={month} allowAll onChange={(value) => updateParams({month : value, day : ''})}/>
+          <input className="input search-input" type="search" placeholder="메모 검색" aria-label="메모 검색"
+                 value={keywordDraft} onChange={(e) => setKeywordDraft(e.target.value)}/>
+          <Button type="button" onClick={openForm}>거래 추가</Button>
+        </header>
+      )}
+
+      {!isDesktop && <div className="tx-page-top">
         <MonthSwitcher value={month} allowAll onChange={(value) => updateParams({month : value, day : ''})}/>
         <div className="icon-actions">
           {!isAllPeriod && (
@@ -182,9 +196,9 @@ function TransactionListPage() {
             <Icon name="plus"/>
           </button>
         </div>
-      </div>
+      </div>}
 
-      {hero && (
+      {hero && !isDesktop && (
         <div className="tx-hero">
           <span className="tx-hero-label">{Number(month.slice(5))}월 지출</span>
           <span className="tx-hero-value">{hero.expense.toLocaleString()}원</span>
@@ -195,7 +209,7 @@ function TransactionListPage() {
         </div>
       )}
 
-      {searchOpen && (
+      {searchOpen && !isDesktop && (
         <input className="input search-input tx-search" type="search" placeholder="메모 검색" autoFocus
                value={keywordDraft} onChange={(e) => setKeywordDraft(e.target.value)}/>
       )}
@@ -214,7 +228,7 @@ function TransactionListPage() {
         )}
       </div>
 
-      {!isAllPeriod && calendarOpen && (
+      {!isAllPeriod && calendarOpen && !isDesktop && (
         <DayCalendar month={month} sums={dailySums} selected={day}
                      onSelect={(value) => updateParams({day : value})}/>
       )}
@@ -233,12 +247,12 @@ function TransactionListPage() {
 
       <TransactionSearchList
         filters={listFilters}
-        variant="feed"
+        variant={isDesktop ? 'table' : 'feed'}
         perspectiveAssetId={assetId ? Number(assetId) : undefined}
         perspectiveAssetType={assetType === 'INVESTMENT' ? 'INVESTMENT' : undefined}
         groupWithMonth={isAllPeriod}
         dailySums={dailySums}
-        showSummary={activeFilterCount > 0 || !!day || isAllPeriod}
+        showSummary={isDesktop || activeFilterCount > 0 || !!day || isAllPeriod}
         showForm={showForm}
         onCloseForm={() => setShowForm(false)}
       />

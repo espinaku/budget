@@ -1,4 +1,6 @@
 import {NavLink} from 'react-router-dom';
+import {DESKTOP_QUERY, useMediaQuery} from '../../utils/useMediaQuery.js';
+import BackupDropZone from './BackupDropZone.jsx';
 import Icon from './Icon.jsx';
 
 const NAV_ITEMS = [
@@ -8,13 +10,17 @@ const NAV_ITEMS = [
   {to : '/settings', label : '설정', icon : 'sliders'},
 ];
 
+const DASHBOARD_ITEM = {to : '/dashboard', label : '대시보드', icon : 'home'}; // PC에서만
+
 function Layout({ children }) {
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const items = isDesktop ? [DASHBOARD_ITEM, ...NAV_ITEMS.map((i) => (i.to === '/stats' ? {...i, label : '연간 통계'} : i))] : NAV_ITEMS;
   return (
     <div className="app-shell">
       <header className="app-header">
         <span className="app-brand">가계부</span>
         <nav className="app-nav">
-          {NAV_ITEMS.map((item) => (
+          {items.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -27,6 +33,7 @@ function Layout({ children }) {
         </nav>
       </header>
       <main className="app-main">{children}</main>
+      {isDesktop && <BackupDropZone/>}
     </div>
   );
 }

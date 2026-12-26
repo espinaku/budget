@@ -105,7 +105,7 @@ function YearStatsPage() {
               <Bar dataKey="netSaving" name="저축·투자" fill="var(--series-3)" radius={[4, 4, 0, 0]} maxBarSize={16}/>
             </BarChart>
           </ResponsiveContainer>
-          <p className="chart-hint">막대를 누르면 그 달의 월별 통계로 이동합니다.</p>
+          <p className="chart-hint">막대를 누르면 그 달로 이동합니다.</p>
           <details className="chart-table">
             <summary>표로 보기</summary>
             <div className="table-scroll">

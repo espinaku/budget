@@ -1,12 +1,13 @@
 import {useRef, useState} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {
-  exportBackup, getDataCounts, getLastBackupAt, inspectBackup, isStoragePersisted, requestPersistentStorage, restoreBackup,
+  exportBackup, getDataCounts, getLastBackupAt, isStoragePersisted, requestPersistentStorage,
 } from "../../api/backupApi.js";
 import {getErrorMessage} from "../../api/errorMessage.js";
 import Button from "../../components/common/Button.jsx";
 import TopBar from "../../components/common/TopBar.jsx";
 import {daysSince, formatDateTime} from "./backupStatus.js";
+import {useRestoreBackup} from "./useRestoreBackup.js";
 
 const COUNT_LABELS = [
   ['transactions', '거래'],
@@ -21,7 +22,9 @@ const COUNT_LABELS = [
 function BackupPage() {
   const queryClient = useQueryClient();
   const fileRef = useRef(null);
-  const [busy, setBusy] = useState(false);
+  const [exporting, setBusy] = useState(false);
+  const {restore, busy : restoring} = useRestoreBackup();
+  const busy = exporting || restoring;
   const [message, setMessage] = useState('');
 
   const {data : lastBackupAt} = useQuery({queryKey : ['backup', 'last'], queryFn : getLastBackupAt});
@@ -52,22 +55,7 @@ function BackupPage() {
     e.target.value = ''; // 같은 파일을 다시 골라도 change가 일어나도록
     if (!file) return;
     setMessage('');
-    try {
-      const {backup, exportedAt, counts : c} = inspectBackup(await file.text());
-      const ok = window.confirm(
-        `${formatDateTime(exportedAt)} 백업\n거래 ${c.transactions}건 · 자산 ${c.assets}개 · 카테고리 ${c.categories}개 · 태그 ${c.tags}개 · 자동 거래 ${c.recurrings}개\n\n`
-        + '현재 이 기기의 데이터는 모두 지워지고 백업 내용으로 바뀝니다. 계속할까요?'
-      );
-      if (!ok) return;
-      setBusy(true);
-      await restoreBackup(backup);
-      queryClient.invalidateQueries(); // 모든 화면 데이터 다시 조회
-      setMessage('복원했습니다.');
-    } catch (err) {
-      alert(getErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    if (await restore(file)) setMessage('복원했습니다.');
   };
 
   const handlePersist = async () => {

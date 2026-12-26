@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import {keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {createTransaction, deleteTransaction, searchTransactions, updateTransaction} from "../../api/transactionApi.js";
 import {getAssets} from "../../api/assetApi.js";
 import {getCategories} from "../../api/categoryApi.js";
@@ -12,8 +12,11 @@ import {transferKind} from "../../utils/transfer.js";
 import Sheet from "../../components/common/Sheet.jsx";
 import {transferKindOf} from "../../db/transactionRules.js";
 import TransactionForm from "./TransactionForm.jsx";
+import TransactionTable from "./TransactionTable.jsx";
 
 const PAGE_SIZE = 30;
+const TABLE_PAGE_SIZE = 100;
+const DEFAULT_SORT = {key : 'date', desc : true};
 const won = (v) => `${Number(v).toLocaleString()}원`;
 const TYPE_LABEL = {INCOME : '수입', EXPENSE : '지출', TRANSFER : '이체'};
 
@@ -32,6 +35,7 @@ const groupByDate = (items) => {
 // props
 //   filters            : 검색 파라미터 (빈 값은 넣지 않음)
 //   variant            : 'feed'(거래 화면, 날짜 제목 + 아이콘 행) | 'ledger'(자산 상세, 날짜 칸 + 거래 후 잔액)
+//                        | 'table'(PC 거래 화면, 한 줄에 한 건 + 열 제목으로 정렬)
 //   perspectiveAssetId : 이 자산 기준으로 이체 입금/출금을 구분 (없으면 이체는 방향 없이 표시)
 //   perspectiveAssetType : 자산을 고르지 않았을 때 이 종류 자산으로 들어오면 입금(+)으로 표시 (투자 탭: 저축 +, 해지 -)
 //   groupWithMonth     : feed 날짜 제목에 월 포함 여부 (전체 기간 조회일 때 true)
@@ -46,6 +50,8 @@ function TransactionSearchList({
   showForm, onCloseForm, formInitial, formTitle,
 }) {
   const queryClient = useQueryClient();
+  const isTable = variant === 'table';
+  const [sort, setSort] = useState(DEFAULT_SORT); // 표에서만 사용
   const filtersKey = JSON.stringify(filters);
   const [editing, setEditing] = useState(null); // 수정 시트에 연 거래 {tx, filtersKey}, null = 닫힘
 
@@ -53,8 +59,11 @@ function TransactionSearchList({
   if (editing && (showForm || editing.filtersKey !== filtersKey)) setEditing(null);
 
   const {data, isLoading, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage} = useInfiniteQuery({
-    queryKey : ['transactions', 'search', filters],
-    queryFn : ({pageParam}) => searchTransactions({...filters, page : pageParam, size : PAGE_SIZE}),
+    queryKey : ['transactions', 'search', filters, isTable ? sort : null],
+    queryFn : ({pageParam}) => searchTransactions({
+      ...filters, page : pageParam, size : isTable ? TABLE_PAGE_SIZE : PAGE_SIZE, sort : isTable ? sort : undefined,
+    }),
+    placeholderData : isTable ? keepPreviousData : undefined, // 정렬·필터를 바꿀 때 표가 깜빡이지 않게
     initialPageParam : 0,
     getNextPageParam : (last) => (last.hasNext ? last.page + 1 : undefined),
   });
@@ -263,6 +272,7 @@ function TransactionSearchList({
           <span>{first.totalCount.toLocaleString()}건</span>
           {summary.income > 0 && <span className="is-in">수입 +{summary.income.toLocaleString()}원</span>}
           {summary.expense > 0 && <span>지출 -{summary.expense.toLocaleString()}원</span>}
+          {isTable && perspectiveAssetId == null && summary.transferOut > 0 && <span>이체 {summary.transferOut.toLocaleString()}원</span>}
           {perspectiveAssetId != null && (summary.transferIn > 0 || summary.transferOut > 0) && (
             <span>이체 +{summary.transferIn.toLocaleString()}원 / -{summary.transferOut.toLocaleString()}원</span>
           )}
@@ -270,6 +280,14 @@ function TransactionSearchList({
       )}
 
       {first && items.length === 0 && <div className="empty-state">{emptyMessage}</div>}
+
+      {items.length > 0 && isTable && (
+        <TransactionTable
+          items={items} sort={sort} onSort={setSort} onSelect={startEdit}
+          findAsset={findAsset} findCategory={findCategory}
+          amountOf={(tx) => amountView(tx, tx.type === 'TRANSFER' ? describeFeed(tx).kindCode : undefined)}
+        />
+      )}
 
       {items.length > 0 && variant === 'feed' && (
         <div className="tx-feed">

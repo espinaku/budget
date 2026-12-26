@@ -3289,3 +3289,552 @@ body {
 .recurring-weekend {
   margin-bottom: 8px;
 }
+
+/* ==================== PC 화면: 왼쪽 메뉴 · 대시보드 (조건은 useMediaQuery.js의 DESKTOP_QUERY와 같게) ==================== */
+@media (min-width: 1024px) and (hover: hover) {
+  .app-shell {
+    flex-direction: row;
+  }
+
+  .app-header {
+    flex: 0 0 208px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    height: 100vh;
+    padding: 24px 12px;
+    border-right: 1px solid var(--color-border);
+    border-bottom: 0;
+  }
+
+  .app-brand {
+    padding: 0 12px;
+    font-size: 18px;
+  }
+
+  .app-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .app-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .app-nav-icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+
+  .app-main {
+    min-width: 0;
+  }
+
+  .app-main:has(.dash) {
+    max-width: 1440px;
+    padding: 24px 28px 48px;
+  }
+}
+
+.dash-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.dash-header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.dash-header > .btn {
+  margin-left: auto;
+}
+
+.dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dash-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.dash-kpi.is-clickable {
+  cursor: pointer;
+}
+
+.dash-kpi.is-clickable:hover {
+  border-color: var(--color-primary);
+}
+
+.dash-kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.dash-kpi-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.dash-kpi .delta em {
+  color: var(--color-text-muted);
+  font-style: normal;
+  font-weight: 400;
+}
+
+.dash-spark {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dash-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dash-grid > .chart-card {
+  margin-bottom: 0;
+  padding: 18px 20px;
+}
+
+.dash-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.dash-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.dash-legend i.is-dashed {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--c);
+  border-radius: 0;
+  background: none;
+}
+
+.dash-list {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+button.dash-row {
+  cursor: pointer;
+}
+
+button.dash-row:hover {
+  background: var(--color-primary-bg);
+}
+
+.dash-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-row-main small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.dash-row-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-row-value.is-bad {
+  color: var(--color-expense);
+}
+
+.dash-bar {
+  flex: 0 0 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-bg);
+}
+
+.dash-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--series-2);
+}
+
+.dash-card-total {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* 오른쪽 상세 */
+.dash-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-md);
+}
+
+.dash-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 12px;
+}
+
+.dash-panel-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dash-panel-header span {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.dash-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 24px;
+  overflow-y: auto;
+}
+
+/* 넓은 화면에서는 상세를 열어도 가려지지 않게 본문을 줄임 */
+@media (min-width: 1500px) {
+  .dash.has-panel {
+    padding-right: 412px;
+  }
+}
+
+.drop-zone {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 24, 40, 0.42);
+  pointer-events: none;
+}
+
+.drop-zone-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 56px;
+  border: 2px dashed var(--color-primary);
+  border-radius: 18px;
+  background: var(--color-surface);
+  font-weight: 600;
+}
+
+/* 대시보드 원형 차트: 칸이 좁아 이름과 비중만. 금액은 조각에 올리거나 눌러서 확인 */
+.dash .donut-legend-amount {
+  display: none;
+}
+
+.dash .donut-legend-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 창이 좁은 PC: 원형 차트는 범례를 아래 2열로, 목록의 설명은 다음 줄로 */
+@media (max-width: 1360px) {
+  .dash .donut-layout {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .dash .donut-legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+    width: 100%;
+  }
+
+  .dash .dash-row-main small {
+    display: block;
+    margin: 2px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dash .donut-legend-row {
+    padding: 5px 4px;
+  }
+}
+
+.dash-kpi-foot {
+  word-break: keep-all;
+}
+
+/* ==================== PC 거래 표 ==================== */
+.app-main:has(.tx-wide) {
+  max-width: 1280px;
+  padding: 24px 28px 48px;
+}
+
+.tx-wide-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.tx-wide-header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.tx-wide-header .search-input {
+  width: 260px;
+  margin-left: auto;
+}
+
+.tx-wide .tx-summary {
+  font-size: 14px;
+}
+
+.tx-table-wrap {
+  padding: 0;
+  overflow: clip; /* hidden이면 열 제목 고정(sticky)이 안 됨 */
+}
+
+.tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14px;
+}
+
+.tx-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  text-align: left;
+}
+
+.tx-table th button {
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.tx-table th button:hover,
+.tx-table th button.is-active {
+  color: var(--color-text);
+}
+
+.tx-table th button span {
+  display: inline-block;
+  width: 14px;
+  margin-left: 3px;
+}
+
+.tx-table td {
+  padding: 9px 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tx-table tbody tr {
+  cursor: pointer;
+}
+
+.tx-table tbody tr:hover {
+  background: var(--color-primary-bg);
+}
+
+.tx-table tbody tr:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.tx-table tr.is-new-day td {
+  border-top: 1px solid var(--color-border);
+}
+
+.tx-table .is-muted {
+  color: var(--color-text-muted);
+}
+
+.tx-table .is-muted .icon {
+  vertical-align: -2px;
+}
+
+.tx-table small {
+  margin-left: 6px;
+  color: var(--color-text-muted);
+}
+
+.tx-table .col-date { width: 110px; font-variant-numeric: tabular-nums; }
+.tx-table .col-type { width: 76px; }
+.tx-table .col-category { width: 140px; }
+.tx-table .col-tag { width: 130px; }
+.tx-table .col-asset { width: 230px; }
+.tx-table .col-amount { width: 150px; text-align: right; }
+.tx-table td.col-amount { display: table-cell; }
+
+.tx-type {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tx-type.is-income {
+  background: color-mix(in srgb, var(--color-income) 12%, transparent);
+  color: var(--color-income);
+}
+
+.tx-type.is-expense {
+  background: var(--color-danger-bg);
+  color: var(--color-expense);
+}
+
+/* 금액 제목이 숫자 끝과 맞도록 화살표를 왼쪽에 */
+.tx-table th.col-amount button {
+  display: flex;
+  flex-direction: row-reverse;
+}
+
+@media (max-width: 1240px) {
+  .tx-table td {
+    padding: 9px 10px;
+  }
+
+  .tx-table th button {
+    padding: 12px 10px;
+  }
+
+  .tx-table .col-date { width: 92px; }
+  .tx-table .col-type { width: 64px; }
+  .tx-table .col-category { width: 118px; }
+  .tx-table .col-tag { width: 104px; }
+  .tx-table .col-asset { width: 190px; }
+  .tx-table .col-amount { width: 126px; }
+}
+
+/* 오른쪽 정렬인 금액과 다음 열(카테고리) 사이를 띄움 */
+.tx-table th.col-category button,
+.tx-table td.col-amount + td {
+  padding-left: 18px;
+}
+
+/* 대시보드 "자세히" 묶음 */
+.dash-section-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0 14px;
+}
+
+.dash-section-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dash-grid--detail {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 1360px) {
+  .dash-grid--detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-grid--detail > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.stats-title {
+  margin: 0;
+  font-size: 22px;
+}
+
+.dash-grid--3 .donut-layout {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-grid--3 .donut-legend {
+  width: 100%;
+}
